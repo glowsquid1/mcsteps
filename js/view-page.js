@@ -4,6 +4,8 @@
     const { make } = App;
     const LEFT = -45;
     const LINE_WIDTH = 1.5;
+    const TIP_WAIT = 300, TIP_GAP = 8;
+    const LINES_TIP = "Draws lines around the blocks of this step, so they're easy to spot.";
 
     // Something you can turn on and off. The browser remembers it, and the same choice counts everywhere.
     function rememberedChoice(name) {
@@ -29,17 +31,65 @@
     const viewLines = rememberedChoice("lines-3d");
     const mapLines = rememberedChoice("lines-map");
 
-    // Whether the rest fades when it hides the blocks of a step.
+    // Whether everything but the blocks of a step fades.
     const seeThrough = rememberedChoice("see-through");
 
-    function choiceSwitch(choice, text, onChange) {
+    // A short explanation that shows when you point at something or reach it with the keyboard. Touch screens get a "?" to tap.
+    let tips = 0;
+    let hideOpenTip;
+    function withTip(element, input, text) {
+        const tip = make("span", { className: "tip", role: "tooltip", id: `tip-${++tips}`, hidden: true }, text);
+        const ask = make("button", { type: "button", className: "ask", "aria-label": "What does this do?", "aria-describedby": tip.id }, "?");
+        const box = make("div", { className: "with-tip" }, element, ask, tip);
+        let timer;
+        const show = () => {
+            hideOpenTip?.();
+            hideOpenTip = hide;
+            tip.hidden = false;
+            const [from, own] = [box.getBoundingClientRect(), tip.getBoundingClientRect()];
+            const above = from.top - own.height - TIP_GAP;
+            tip.style.left = `${Math.max(TIP_GAP, Math.min(from.left, document.documentElement.clientWidth - own.width - TIP_GAP))}px`;
+            tip.style.top = `${above < TIP_GAP ? from.bottom + TIP_GAP : above}px`;
+            for (const [name, isCapture] of [["scroll", true], ["pointerdown", true], ["keydown", true]])
+                addEventListener(name, leave, isCapture);
+        };
+        const hide = () => {
+            clearTimeout(timer);
+            tip.hidden = true;
+            for (const name of ["scroll", "pointerdown", "keydown"])
+                removeEventListener(name, leave, true);
+        };
+        const leave = (event) => {
+            if (event.type === "keydown" && event.key !== "Escape" || event.type === "pointerdown" && ask.contains(event.target))
+                return;
+            // Escape closes only the explanation, not the full screen behind it.
+            if (event.type === "keydown") {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+            hide();
+        };
+        box.addEventListener("pointerenter", (event) => {
+            if (event.pointerType === "mouse")
+                timer = setTimeout(show, TIP_WAIT);
+        });
+        box.addEventListener("pointerleave", (event) => event.pointerType === "mouse" && hide());
+        input.addEventListener("focus", () => input.matches(":focus-visible") && show());
+        box.addEventListener("focusout", hide);
+        ask.addEventListener("click", () => (tip.hidden ? show() : hide()));
+        input.setAttribute("aria-describedby", tip.id);
+        return box;
+    }
+
+    function choiceSwitch(choice, text, onChange, tip) {
         const input = make("input", { type: "checkbox", role: "switch", className: "switch", checked: choice.isOn });
         const note = make("span", { className: "quiet" });
         input.addEventListener("change", () => {
             choice.change(input.checked);
             onChange();
         });
-        const element = make("label", { className: "tick choice" }, input, make("span", {}, text, note));
+        const label = make("label", { className: "tick choice" }, input, make("span", {}, text, note));
+        const element = tip ? withTip(label, input, tip) : label;
         const allow = (isAllowed, reason) => {
             input.disabled = !isAllowed;
             note.textContent = isAllowed ? "" : ` (${reason})`;
@@ -47,10 +97,10 @@
         return { element, allow };
     }
 
-    const previousSwitch = (onChange) => choiceSwitch(previous, "Show previous layers", onChange);
-    const linesSwitch = (choice, onChange) => choiceSwitch(choice, "Show lines around the blocks", onChange);
+    const previousSwitch = (onChange, rest = "this step") => choiceSwitch(previous, "Show previous layers", onChange, `Shows everything you built before. Turn it off to see only ${rest}.`);
+    const linesSwitch = (choice, onChange, tip) => choiceSwitch(choice, "Show lines around the blocks", onChange, tip);
 
-    const seeThroughSwitch = (onChange) => choiceSwitch(seeThrough, "See through what's in the way", onChange);
+    const seeThroughSwitch = (onChange) => choiceSwitch(seeThrough, "See through the other blocks", onChange, "Fades everything except the blocks of this step, so you can see where they go.");
 
     function viewButtons(viewer) {
         const button = (text, label, action) => make("button", { type: "button", className: "button small", "aria-label": label, onclick: action }, text);
@@ -155,7 +205,6 @@
                 }
             });
             this.viewer.reach = build.reach;
-            this.viewer.onReset = () => rest.lookAgain();
             const stepText = make("output", {});
             const layerText = make("output", {});
             const layerOf = (cell) => build.structure.position(cell)[1];
@@ -175,8 +224,8 @@
                     this.viewer.redraw();
                 }
             };
-            const choice = previousSwitch(() => update());
-            const lineChoice = linesSwitch(viewLines, () => this.viewer.redraw());
+            const choice = previousSwitch(() => update(), "this step or layer");
+            const lineChoice = linesSwitch(viewLines, () => this.viewer.redraw(), LINES_TIP);
             const restChoice = seeThroughSwitch(() => update());
             update();
             const slider = (label, max, value, output, onInput) => make("label", { className: "slider" }, make("span", {}, label, " ", output), make("input", { type: "range", min: 1, max, value, oninput: (event) => { onInput(Number(event.target.value)); update(); } }));
@@ -192,5 +241,5 @@
         }
     }
 
-    Object.assign(App, { ViewPage, viewButtons, middleOf, previous, viewLines, mapLines, seeThrough, previousSwitch, linesSwitch, seeThroughSwitch, LINE_WIDTH });
+    Object.assign(App, { ViewPage, viewButtons, middleOf, previous, viewLines, mapLines, seeThrough, previousSwitch, linesSwitch, seeThroughSwitch, LINE_WIDTH, LINES_TIP });
 })();

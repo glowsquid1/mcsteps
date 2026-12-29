@@ -195,10 +195,8 @@
                 }
             });
             this.viewer.reach = build.reach;
-            this.viewer.onReset = () => rest.lookAgain();
             const update = async () => {
                 restChoice.allow(App.previous.isOn, "only with previous layers");
-                rest.lookAgain();
                 viewer.redraw();
                 await build.showAlone(step);
                 viewer.redraw();
@@ -206,7 +204,7 @@
             const restChoice = App.seeThroughSwitch(update);
             update();
             return make("figure", { className: "step-view" }, make("figcaption", {}, make("strong", {}, "In 3D:"), " drag to turn it, use the right mouse button or hold Shift to move it.", make("span", { className: "full-only" }, " Scroll or pinch to zoom.")), canvas,
-                make("div", { className: "choices" }, App.previousSwitch(update).element, App.linesSwitch(App.viewLines, () => viewer.redraw()).element, restChoice.element), App.viewButtons(this.viewer));
+                make("div", { className: "choices" }, App.previousSwitch(update).element, App.linesSwitch(App.viewLines, () => viewer.redraw(), App.LINES_TIP).element, restChoice.element), App.viewButtons(this.viewer));
         }
 
         legend(step) {

@@ -1,11 +1,6 @@
-// Makes the rest of the build see-through in the 3D pictures when it hides what a step is about.
+// Makes the rest of the build see-through in the 3D pictures, so the blocks of a step stand out.
 (function () {
     const App = globalThis.App ??= {};
-    // A block counts as hidden when less than this much of it can be seen.
-    const SEEN = 0.2;
-    // This share of the blocks of a step may be hidden before the rest fades.
-    const MAY_BE_HIDDEN = 0.1;
-    const CHECK_EVERY = 120;
     const FADE_TIME = 200;
     // How much is left of what lies below the step, and of everything beside and above it.
     const BELOW = 0.5, AROUND = 0.16;
@@ -14,7 +9,7 @@
 
     class SeeThrough {
         constructor(build, paper) {
-            Object.assign(this, { build, paper, amount: 0, isHidden: false, lastCheck: -Infinity });
+            Object.assign(this, { build, paper, amount: 0 });
         }
 
         // startsFresh: a new picture shows the right look at once, instead of fading to it.
@@ -22,29 +17,6 @@
             const { structure } = this.build;
             const heights = (step?.cells ?? []).map((cell) => structure.position(cell)[1]).filter((y) => y <= high);
             Object.assign(this, { step: heights.length ? step : undefined, high, low: Math.min(...heights), startsFresh });
-            this.lookAgain();
-        }
-
-        lookAgain() {
-            this.needsLook = true;
-            this.lastCheck = -Infinity;
-        }
-
-        // Once something was hidden the rest stays see-through for this step, so it doesn't flicker while you turn the picture.
-        look(viewer, view, { width, height }) {
-            if (this.isHidden && !this.needsLook)
-                return;
-            const wait = this.lastCheck + CHECK_EVERY - performance.now();
-            if (wait > 0) {
-                clearTimeout(this.timer);
-                this.timer = setTimeout(() => viewer.redraw(), wait);
-                return;
-            }
-            const { build, step, high } = this;
-            const { hidden, all } = viewer.renderer.countHidden(build.scene, build.alone.scene, view, width / height, { step: step.number, high }, SEEN);
-            this.isHidden = all > 0 && hidden / all > MAY_BE_HIDDEN;
-            this.needsLook = false;
-            this.lastCheck = performance.now();
         }
 
         get isReady() { return this.step !== undefined && this.build.alone?.step === this.step.number; }
@@ -54,9 +26,8 @@
             const { renderer } = viewer;
             const { build, high } = this;
             const isOn = App.seeThrough.isOn && this.step !== undefined;
-            if (isOn && this.isReady)
-                this.look(viewer, view, size);
-            const goal = isOn && this.isHidden ? 1 : 0;
+            // While the blocks of the next step are being made, it stays as it is.
+            const goal = !isOn ? 0 : this.isReady ? 1 : this.amount;
             const now = performance.now();
             if (this.startsFresh && (!isOn || this.isReady) || matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 this.amount = goal;

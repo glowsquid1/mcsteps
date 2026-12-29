@@ -106,7 +106,6 @@
             Object.assign(this.camera, { turn: 35, tilt: 35 });
             this.zoomBy = 1;
             this.moved = [0, 0, 0];
-            this.onReset?.();
             this.redraw();
         }
 

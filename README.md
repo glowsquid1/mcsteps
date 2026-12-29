@@ -10,7 +10,7 @@ What you tick off is remembered per file, in the browser you use. The last five 
 
 ## Folders
 
-- `js/`: the site. `structure.js` reads the file, `items.js` turns blocks into items, `plan.js` decides the order, `reach.js` checks if a player can get to a spot, `access.js` changes the order so every step can be done, `see-through.js` fades the rest of the build when it hides the blocks of a step, `power.js` works out when each part of the redstone has power, `packing.js` splits the build into trips that fit in the inventory, `progress.js` and `recent.js` remember things, `render.js` and `map.js` draw the pictures, and the files ending in `-page.js` are the tabs.
+- `js/`: the site. `structure.js` reads the file, `items.js` turns blocks into items, `plan.js` decides the order, `reach.js` checks if a player can get to a spot, `access.js` changes the order so every step can be done, `see-through.js` fades the rest of the build so the blocks of a step stand out, `power.js` works out when each part of the redstone has power, `packing.js` splits the build into trips that fit in the inventory, `progress.js` and `recent.js` remember things, `render.js` and `map.js` draw the pictures, and the files ending in `-page.js` are the tabs.
 - `data/`: block shapes, names and pictures. `python tools/build_data.py` makes them again. That is only needed when Minecraft adds blocks. `example.js` is the small example build, made by `node tools/make_example.js`.
 - `tests/`: `node tests/run.js` checks tiny builds with known answers. Add the path of a `.mcstructure` file to check that one too.
 

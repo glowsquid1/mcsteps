@@ -10,7 +10,6 @@
     const FACES_PER_ROW = 256;
     const TEXELS_PER_FACE = 4;
     // The longest side of the small picture that shows what is hidden, in pixels.
-    const CHECK_SIZE = 320;
     const SHADE = [0.55, 1, 0.8, 0.8, 0.65, 0.65];
 
     const FACE_VERTEX = `#version 300 es
@@ -24,7 +23,6 @@
         out vec2 v_uv;
         flat out vec4 v_rect;
         flat out float v_shade, v_fade;
-        flat out vec3 v_place;
         void main() {
             vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
             int face = int(a_place.w);
@@ -44,7 +42,6 @@
             }
             v_uv = v_rect.xy + v_rect.zw * vec2(corner.x, 1.0 - corner.y);
             v_shade = right.w;
-            v_place = vec3(a_place.x, y, a_place.z);
             v_fade = a_steps.x == u_step && !u_fadesAll ? 0.0 : y < u_high ? u_deepFade : u_fade;
             gl_Position = u_view * vec4(vec3(a_place.x, y, a_place.z) + start.xyz + right.xyz * corner.x + up.xyz * corner.y, 1.0);
         }`;
@@ -52,23 +49,17 @@
         precision highp float;
         uniform sampler2D u_atlas;
         uniform vec3 u_paper;
-        uniform bool u_seeThrough, u_showsPlace;
+        uniform bool u_seeThrough;
         uniform float u_opacity;
         in vec2 v_uv;
         flat in vec4 v_rect;
         flat in float v_shade, v_fade;
-        flat in vec3 v_place;
         out vec4 color;
         void main() {
             vec2 low = min(v_rect.xy, v_rect.xy + v_rect.zw), high = max(v_rect.xy, v_rect.xy + v_rect.zw);
             vec4 texel = texture(u_atlas, clamp(v_uv, low + 0.02, high - 0.02) / 1024.0);
             if (texel.a < 0.06 || (texel.a > 0.95) == u_seeThrough)
                 discard;
-            // Not for looking at: this says which block is to be seen where.
-            if (u_showsPlace) {
-                color = vec4(mod(v_place, 256.0) / 255.0, 1.0);
-                return;
-            }
             vec3 lit = texel.rgb * v_shade;
             float grey = dot(lit, vec3(0.3, 0.6, 0.1));
             lit = mix(lit, vec3(grey), v_fade * 0.5);
@@ -344,60 +335,15 @@
             this.gl.clear(this.gl.DEPTH_BUFFER_BIT);
         }
 
-        // Counts how many blocks of a part are hidden by the whole build from this angle: less than this share of them is seen.
-        // Blocks that hide behind their own part don't count. It uses a small picture that never gets shown.
-        countHidden(whole, part, view, shape, { step, high }, share) {
-            const { gl } = this;
-            const [width, height] = [Math.round(Math.min(CHECK_SIZE, CHECK_SIZE * shape)), Math.round(Math.min(CHECK_SIZE, CHECK_SIZE / shape))].map((size) => Math.max(1, size));
-            this.checkBuffer ??= { frame: gl.createFramebuffer(), color: gl.createRenderbuffer(), depth: gl.createRenderbuffer() };
-            const { frame, color, depth } = this.checkBuffer;
-            gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-            if (this.checkBuffer.width !== width || this.checkBuffer.height !== height) {
-                for (const [buffer, format, place] of [[color, gl.RGBA8, gl.COLOR_ATTACHMENT0], [depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
-                    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-                    gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
-                    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, buffer);
-                }
-                Object.assign(this.checkBuffer, { width, height });
-            }
-            const pixels = new Uint8Array(width * height * 4);
-            const seen = (isBehindTheRest) => {
-                gl.viewport(0, 0, width, height);
-                gl.clearColor(0, 0, 0, 0);
-                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-                gl.enable(gl.DEPTH_TEST);
-                gl.depthFunc(gl.LEQUAL);
-                if (isBehindTheRest) {
-                    gl.colorMask(false, false, false, false);
-                    this.drawFaces(whole, view, { step, high, isCut: false, showsPlace: true });
-                    gl.colorMask(true, true, true, true);
-                }
-                this.drawFaces(part, view, { high, showsPlace: true });
-                gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-                const counts = new Map();
-                for (let i = 0; i < pixels.length; i += 4) {
-                    if (pixels[i + 3]) {
-                        const place = pixels[i] << 16 | pixels[i + 1] << 8 | pixels[i + 2];
-                        counts.set(place, (counts.get(place) ?? 0) + 1);
-                    }
-                }
-                return counts;
-            };
-            const [alone, together] = [seen(false), seen(true)];
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            const hidden = [...alone].filter(([place, count]) => (together.get(place) ?? 0) < count * share).length;
-            return { hidden, all: alone.size };
-        }
-
         // opacity: less than 1 makes it see-through as a whole. You then see the front of it only, not every block behind it.
-        drawFaces(scene, view, { step = NEVER - 1, low = 0, high = NEVER, isCut = false, fade = 0, deepFade = fade, fadesAll = false, paper = [1, 1, 1], opacity = 1, showsPlace = false }) {
+        drawFaces(scene, view, { step = NEVER - 1, low = 0, high = NEVER, isCut = false, fade = 0, deepFade = fade, fadesAll = false, paper = [1, 1, 1], opacity = 1 }) {
             const { gl } = this;
             const { program, uniforms } = this.faceProgram;
             gl.useProgram(program);
             gl.uniformMatrix4fv(uniforms.u_view, false, view);
             for (const [name, value] of Object.entries({ u_step: step, u_low: low, u_high: high, u_fade: fade, u_deepFade: deepFade, u_opacity: opacity }))
                 gl.uniform1f(uniforms[name], value);
-            for (const [name, isOn] of Object.entries({ u_isCut: isCut, u_fadesAll: fadesAll, u_showsPlace: showsPlace }))
+            for (const [name, isOn] of Object.entries({ u_isCut: isCut, u_fadesAll: fadesAll }))
                 gl.uniform1i(uniforms[name], Number(isOn));
             gl.uniform3fv(uniforms.u_paper, paper);
             gl.uniform1i(uniforms.u_faces, 0);
@@ -422,7 +368,7 @@
                     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
                     gl.colorMask(true, true, true, true);
                 }
-                if ((isSeeThrough || opacity < 1) && !showsPlace) {
+                if (isSeeThrough || opacity < 1) {
                     gl.enable(gl.BLEND);
                     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
                 }
