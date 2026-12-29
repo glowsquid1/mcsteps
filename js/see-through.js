@@ -14,8 +14,7 @@
 
         // startsFresh: a new picture shows the right look at once, instead of fading to it.
         setStep(step, high, { startsFresh = false } = {}) {
-            const { structure } = this.build;
-            const heights = (step?.cells ?? []).map((cell) => structure.position(cell)[1]).filter((y) => y <= high);
+            const heights = step ? this.build.heightsOf(step).filter((y) => y <= high) : [];
             Object.assign(this, { step: heights.length ? step : undefined, high, low: Math.min(...heights), startsFresh });
         }
 

@@ -71,9 +71,12 @@
             build.materials = App.countMaterials(build.structure, build.containers);
             await say("Working out the building order");
             build.plan = await App.makePlan(build.structure, build.containers);
+            if (build.plan.steps.some(({ kind }) => kind === "mobs"))
+                await build.getMobs(say);
+            build.things = App.findThings(build.structure, build.plan.steps);
             await say("Making the pictures");
             if (renderer) {
-                build.scene = await renderer.structureScene(build.structure, build.plan.stepOf, build.plan.waterStepOf, (cell) => build.plan.glowsFrom.get(cell)?.from ?? 0);
+                build.scene = await renderer.structureScene(build.structure, build.plan.stepOf, build.plan.waterStepOf, (cell) => build.plan.glowsFrom.get(cell)?.from ?? 0, undefined, build.things);
                 if (build.scene.isCutOff)
                     build.structure.notes.push("This build is so big that the pictures leave out part of it. The lists and steps are complete.");
             }
@@ -134,6 +137,41 @@
             return this.progress.saved.corner ? `Layer ${y + 1} (Y ${y + this.corner[1]})` : `Layer ${y + 1}`;
         }
 
+        // Without the shapes, animals and mobs still get a box with their name.
+        async getMobs(say) {
+            await say("Getting the animals and mobs");
+            try {
+                const atlas = await App.loadMobs();
+                this.renderer?.addMobs(await App.loadImage(atlas));
+            } catch (error) {
+                console.warn(error.message);
+            }
+        }
+
+        // What a step is about that isn't a block: what it puts down, or the minecarts and stands it fills.
+        thingsOf(step) {
+            const filled = new Set((step.containers ?? []).map(({ entity }) => entity).filter(Boolean));
+            return filled.size ? this.things.filter(({ entity }) => filled.has(entity)) : step.things ?? [];
+        }
+
+        // Every spot of a step, with those of minecarts and the like.
+        cellsOf(step) {
+            const { structure } = this;
+            return [...new Set(step.cells.concat(this.thingsOf(step).map(({ position }) => structure.index(...position)).filter((cell) => cell >= 0)))];
+        }
+
+        // The layers a step is on.
+        heightsOf(step) {
+            return step.cells.map((cell) => this.structure.position(cell)[1]).concat(this.thingsOf(step).map(({ layer }) => layer));
+        }
+
+        // The lines around everything of a step. highest and lowest: only what is on these layers.
+        linesOf(step, lowest = 0, highest = Infinity) {
+            const isWanted = (layer) => layer >= lowest && layer <= highest;
+            const cells = step.cells.filter((cell) => isWanted(this.structure.position(cell)[1]));
+            return new Float32Array([...App.outline(this.structure, cells), ...this.thingsOf(step).filter(({ layer }) => isWanted(layer)).flatMap(({ lines }) => lines)]);
+        }
+
         // In a filling step nothing is new, so the containers get drawn once more on top, in full colour.
         async focusOn(step) {
             this.unfocus();
@@ -152,7 +190,7 @@
             const wanted = new Set(cells);
             const pick = (isWanted) => new Proxy({}, { get: (_, cell) => (isWanted(Number(cell)) ? 0 : -1) });
             return renderer.structureScene(structure, pick((cell) => wanted.has(cell) && (!isPlacing || plan.stepOf[cell] === step.number)),
-                pick((cell) => isPlacing && wanted.has(cell) && plan.waterStepOf[cell] === step.number), (cell) => (plan.glowsFrom.get(cell)?.from > step.number ? App.NEVER : 0), cells);
+                pick((cell) => isPlacing && wanted.has(cell) && plan.waterStepOf[cell] === step.number), (cell) => (plan.glowsFrom.get(cell)?.from > step.number ? App.NEVER : 0), cells, this.thingsOf(step).map((thing) => ({ ...thing, step: 0 })));
         }
 
         // Gets the picture of one step on its own ready. Only the last one asked for is kept.

@@ -4,7 +4,7 @@ Usage: python tools/build_data.py
 Run it again only when Minecraft adds blocks. It reads:
 - the Construct add-on by ForestOfLight (MIT): baked block shapes and the block texture atlas
 - Mojang's bedrock-samples: the lists of blocks and items, and their English names
-- a Minecraft Java .jar: the item pictures
+- a Minecraft Java .jar: the item pictures, and the pictures of minecarts, boats, armor stands and end crystals
 """
 import base64, gzip, io, json, os, re, zipfile
 from PIL import Image
@@ -119,6 +119,42 @@ def item_icons(ids):
     return atlas, places
 
 
+ENTITIES = 'assets/minecraft/textures/entity/'
+WOODS = ['oak', 'spruce', 'birch', 'jungle', 'acacia', 'dark_oak', 'mangrove', 'bamboo', 'cherry', 'pale_oak']
+
+
+def things_data(lang):
+    """Pictures of what isn't a block, and how big and what every animal and mob is. js/things.js has the shapes."""
+    jar = zipfile.ZipFile(JAR)
+    picture = lambda name: Image.open(io.BytesIO(jar.read(f'{ENTITIES}{name}.png'))).convert('RGBA')
+    # Below this row, all boats with a chest have the same chest.
+    chest_top = 59
+    parts = [(wood, picture(f'boat/{wood}')) for wood in WOODS] + [('ender_crystal', picture('end_crystal/end_crystal'))]
+    atlas = Image.new('RGBA', (512, 272))
+    places = {}
+    for index, (name, image) in enumerate(parts):
+        places[name] = [index % 4 * 128, index // 4 * 64]
+        atlas.paste(image, tuple(places[name]))
+    for name, image, place in (('armor_stand', picture('armorstand/armorstand'), [384, 128]), ('minecart', picture('minecart/minecart'), [448, 128]),
+                               ('boat_chest', picture('chest_boat/oak').crop((0, chest_top, 64, 128)), [0, 192])):
+        places[name] = place
+        atlas.paste(image, tuple(place))
+    sizes, names = {}, {}
+    folder = os.path.join(SAMPLES, 'behavior_pack', 'entities')
+    for file in sorted(os.listdir(folder)):
+        text = re.sub(r'(?m)(^|\s)//.*$', '', open(os.path.join(folder, file), encoding='utf-8-sig').read())
+        entity = json.loads(text)['minecraft:entity']
+        name = entity['description']['identifier'].removeprefix('minecraft:')
+        box = entity['components'].get('minecraft:collision_box')
+        if box and 'minecraft:health' in entity['components']:
+            sizes[name] = [box['width'], box['height']]
+            if lang.get(f'entity.{name}.name', title(name)) != title(name):
+                names[name] = lang[f'entity.{name}.name']
+    buffer = io.BytesIO()
+    atlas.save(buffer, 'PNG', optimize=True)
+    return {'atlas': data_uri(buffer.getvalue()), 'places': places, 'sizes': sizes, 'names': names}
+
+
 def data_uri(data):
     return 'data:image/png;base64,' + base64.b64encode(data).decode()
 
@@ -146,4 +182,5 @@ if __name__ == '__main__':
     buffer = io.BytesIO()
     atlas.save(buffer, 'PNG', optimize=True)
     block_atlas = open(os.path.join(CONSTRUCT, 'RP', 'textures', 'particle', 'vanilla_block_atlas.png'), 'rb').read()
+    write('things.js', f'window.THINGS={json.dumps(things_data(read_names()), separators=(",", ":"))};\n')
     write('pictures.js', f'window.BLOCK_ATLAS="{data_uri(block_atlas)}";\nwindow.ITEM_ATLAS="{data_uri(buffer.getvalue())}";\n')

@@ -61,10 +61,10 @@
         }
         for (const { cell, block } of structure.extras)
             addBlock(cell, block);
-        const { things, mobs } = App.sortEntities(structure);
+        const { things, animals } = App.sortEntities(structure);
         for (const { item } of things)
             build.add(item, 1);
-        return { build: build.list(), fill: countContents(containers), creative, savingBlocks, placedWater, things, mobs };
+        return { build: build.list(), fill: countContents(containers), creative, savingBlocks, placedWater, things, animals };
     }
 
     Object.assign(App, { countMaterials, countContents });

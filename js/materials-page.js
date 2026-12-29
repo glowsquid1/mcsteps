@@ -32,8 +32,11 @@
         const hasCarts = materials.things.some(({ item }) => /minecart$/.test(item.id));
         if (hasRails && !hasCarts)
             notes.push("There are rails, but no minecarts were saved in this file. If the build uses minecarts, you have to find out where they go from its video or maker.");
-        if (materials.mobs.size > 0)
-            notes.push(`Animals or mobs were saved too: ${[...materials.mobs].map(([id, amount]) => `${amount} ${App.nameOf(id)}`).join(", ")}. Bring those yourself.`);
+        if (materials.animals.length > 0) {
+            const mobs = new Map();
+            materials.animals.forEach(({ entity: { id } }) => mobs.set(id, (mobs.get(id) ?? 0) + 1));
+            notes.push(`Animals or mobs were saved too: ${[...mobs].map(([id, amount]) => `${count(amount)} ${App.mobName(id)}`).join(", ")}. Bring those yourself. The guide shows where they go.`);
+        }
         const temporary = build.plan.planner.needsTemporary.size;
         if (temporary > 0)
             notes.push(`${many(temporary, "block starts", "blocks start")} in the air. Bring some dirt to build up to ${temporary === 1 ? "it" : "them"}.`);

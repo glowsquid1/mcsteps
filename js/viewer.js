@@ -5,12 +5,13 @@
     const TURN_STEP = 15;
     const ZOOM_STEP = 1.25;
     const RAY_STEP = 0.2;
+    const NAME_SIZE = 13;
 
     class Viewer {
         // paint(renderer, view, size) draws the picture. box() gives the two corners that have to fit, middle() the point it turns around.
-        // isShown(x, y, z) says if there is a block to see in that spot.
-        constructor(canvas, renderer, { paint, box, middle, isShown, takesScroll = false }) {
-            Object.assign(this, { canvas, renderer, paint, box, middle, isShown });
+        // isShown(x, y, z) says if there is a block to see in that spot. names() gives what to write in the picture, as { text, at }.
+        constructor(canvas, renderer, { paint, box, middle, isShown, names, takesScroll = false }) {
+            Object.assign(this, { canvas, renderer, paint, box, middle, isShown, names });
             this.camera = new App.Camera({ turn: 35, tilt: 35 });
             this.zoomBy = 1;
             this.moved = [0, 0, 0];
@@ -141,8 +142,34 @@
             camera.fitAround(box, this.middle(), width, height);
             camera.zoom *= this.zoomBy;
             camera.center = camera.center.map((value, axis) => value + this.moved[axis]);
-            this.paint(renderer, camera.matrix(width, height, 2 * this.reach + 20), { width, height, ratio });
-            renderer.copyTo(canvas);
+            const view = camera.matrix(width, height, 2 * this.reach + 20);
+            this.paint(renderer, view, { width, height, ratio });
+            this.writeNames(renderer.copyTo(canvas), view, { width, height, ratio });
+        }
+
+        // A name that would cover another one is left out. Turning or zooming in shows it.
+        writeNames(context, view, { width, height, ratio }) {
+            const names = this.names?.() ?? [];
+            if (names.length === 0)
+                return;
+            const { text: color, paper } = App.colors();
+            const tall = NAME_SIZE * 1.7 * ratio;
+            const taken = [];
+            Object.assign(context, { font: `${NAME_SIZE * ratio}px ${getComputedStyle(this.canvas).fontFamily}`, textAlign: "center", textBaseline: "middle" });
+            for (const { text, at: [x, y, z] } of names) {
+                const across = (view[0] * x + view[4] * y + view[8] * z + view[12] + 1) / 2 * width;
+                const down = (1 - (view[1] * x + view[5] * y + view[9] * z + view[13])) / 2 * height - tall * 0.8;
+                const wide = context.measureText(text).width + tall * 0.7;
+                if (taken.some((other) => Math.abs(other.across - across) < (other.wide + wide) / 2 && Math.abs(other.down - down) < tall))
+                    continue;
+                taken.push({ across, down, wide });
+                context.fillStyle = color;
+                context.fillRect(across - wide / 2 - ratio, down - tall / 2 - ratio, wide + 2 * ratio, tall + 2 * ratio);
+                context.fillStyle = paper;
+                context.fillRect(across - wide / 2, down - tall / 2, wide, tall);
+                context.fillStyle = color;
+                context.fillText(text, across, down);
+            }
         }
 
         close() {

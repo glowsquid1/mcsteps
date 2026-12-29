@@ -252,16 +252,19 @@
             const box = () => whole.map((corner) => corner.map((value, axis) => value + middle()[axis] - middleOf(whole)[axis]));
             const colors = App.colors();
             const isCut = () => highest < top;
-            const hasStep = () => shown < steps.length && steps[shown - 1].cells.length > 0;
+            const hasStep = () => shown < steps.length && build.heightsOf(steps[shown - 1]).length > 0;
+            const named = build.things.filter(({ isMob, shape }) => isMob || !shape);
+            // Animals get their name, and what has no shape a box with one: those that are there by now, or only those of this step or layer.
+            const shownNames = () => (film.isOpen ? [] : named.filter(({ step, layer }) => layer <= highest && (isAlone() ? isCut() ? layer === highest && step <= shown : step === shown : step <= shown)));
             // Without what was built before, it shows one layer when the top is cut off, and otherwise one step.
             const isAlone = () => !previous.isOn && (isCut() || hasStep());
             let lines = [];
             const rest = new App.SeeThrough(build, colors.paperNumbers);
             const canvas = make("canvas", { className: "view big", role: "img", "aria-label": "The whole build in 3D. Arrow keys turn it, plus and minus zoom." });
             this.viewer = new App.Viewer(canvas, build.renderer, {
-                takesScroll: true, box, middle, isShown: (x, y, z) => {
+                takesScroll: true, box, middle, names: () => App.namesOf(shownNames()), isShown: (x, y, z) => {
                     const cell = build.structure.index(x, y, z);
-                    return y <= highest && (isAlone() ? isCut() ? y === highest && build.isPlaced(cell, shown) : steps[shown - 1].cells.includes(cell) : build.isPlaced(cell, shown));
+                    return y <= highest && (isAlone() ? isCut() ? y === highest && build.isPlaced(cell, shown) : build.cellsOf(steps[shown - 1]).includes(cell) : build.isPlaced(cell, shown));
                 },
                 paint: (renderer, view, { width, height, ratio }) => {
                     if (film.isOpen) {
@@ -278,8 +281,10 @@
                         else if (build.alone?.step === shown)
                             renderer.drawFaces(build.alone.scene, view, {});
                     }
-                    if (viewLines.isOn)
+                    if (viewLines.isOn) {
+                        renderer.drawLines(new Float32Array(shownNames().filter(({ shape }) => !shape).flatMap(({ lines }) => lines)), view, colors.accentNumbers, LINE_WIDTH * ratio);
                         renderer.drawLines(lines, view, steps[shown - 1]?.kind === "water" ? colors.waterNumbers : colors.accentNumbers, LINE_WIDTH * ratio);
+                    }
                 }
             });
             this.viewer.reach = build.reach;
@@ -294,7 +299,6 @@
             const filmButtons = filmControls(film, this.viewer, () => page);
             const stepText = make("output", {});
             const layerText = make("output", {});
-            const layerOf = (cell) => build.structure.position(cell)[1];
             const update = async () => {
                 if (film.isOpen) {
                     const text = film.isFinished ? "finished" : `step ${shown}: ${App.stepTitle(steps[shown - 1]).toLowerCase()}`;
@@ -313,7 +317,7 @@
                 restChoice.allow(hasStep() && previous.isOn, hasStep() ? "only with previous layers" : "first pick a step below");
                 rest.shown = shown;
                 rest.setStep(hasStep() ? steps[shown - 1] : undefined, highest);
-                lines = hasStep() ? App.outline(build.structure, steps[shown - 1].cells.filter((cell) => (isAlone() && isCut() ? layerOf(cell) === highest : layerOf(cell) <= highest))) : [];
+                lines = hasStep() ? build.linesOf(steps[shown - 1], isAlone() && isCut() ? highest : 0, highest) : [];
                 this.viewer.redraw();
                 if (isStepAlone || hasStep()) {
                     await build.showAlone(steps[shown - 1]);

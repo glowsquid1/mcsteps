@@ -1,13 +1,13 @@
 // Makes sure you can get to everything a step asks for, without breaking what's already there.
 //
-// Filling, levers and things like minecarts come last, when the redstone works. What is closed in by then happens earlier:
+// Filling, levers, animals and things like minecarts come last, when the redstone works. What is closed in by then happens earlier:
 // at the last moment you can still get to it. Where a block goes on too soon and shuts off the spot of a later one, that
 // block waits instead. If nothing helps, the step says which block to break.
 (function () {
     const App = globalThis.App ??= {};
     const DOWN = 0, UP = 1;
     const ALL_SIDES = [0, 1, 2, 3, 4, 5];
-    const FINISHING = ["things", "levers", "fill"];
+    const FINISHING = ["things", "levers", "fill", "mobs"];
     const ROUNDS = 4;
 
     function groupBy(list, keyOf) {
@@ -73,10 +73,10 @@
             const from = steps.length;
             const cellAt = (position) => structure.index(...position);
             const thingsStep = steps.find(({ kind }) => kind === "things")?.number ?? 0;
-            const thing = (each) => {
+            const thing = (each, kind) => {
                 const cell = cellAt(each.position.map(Math.floor));
                 const held = cell < 0 ? [] : [cell, planner.beside(cell, DOWN)].filter((next) => next >= 0).map((next) => stepOf[next]);
-                return { kind: "things", what: each, cells: [cell], sides: ALL_SIDES, from, earliest: Math.max(0, ...held) };
+                return { kind, what: each, cells: [cell], sides: ALL_SIDES, from, earliest: Math.max(0, ...held) };
             };
             const container = (each) => {
                 const isThing = each.cells.length === 0;
@@ -85,8 +85,8 @@
                 return { kind: "fill", what: each, cells, isShut, from, isThing, earliest: isThing ? thingsStep : Math.max(...cells.map((cell) => stepOf[cell])) };
             };
             return steps.flatMap(({ kind, cells, things, containers }) => {
-                if (kind === "things")
-                    return things.map(thing);
+                if (things)
+                    return things.map((each) => thing(each, kind));
                 if (kind === "levers")
                     return cells.map((cell) => ({ kind, what: cell, cells: [cell], from, earliest: stepOf[cell] }));
                 return kind === "fill" ? containers.map(container) : [];
@@ -121,10 +121,10 @@
                 return steps;
             const isLeft = (what) => !early.has(what);
             const left = (step) => ({
-                ...step, ...step.kind === "things" && { things: step.things.filter(isLeft) }, ...step.kind === "levers" && { cells: step.cells.filter(isLeft) },
+                ...step, ...step.things && { things: step.things.filter(isLeft) }, ...step.kind === "levers" && { cells: step.cells.filter(isLeft) },
                 ...step.kind === "fill" && { containers: step.containers.filter(isLeft), cells: step.containers.filter(isLeft).flatMap(({ cells }) => cells) }
             });
-            const isWanted = ({ kind, things, cells, containers }) => (kind === "things" ? things.length : kind === "fill" ? containers.length : cells.length) > 0;
+            const isWanted = ({ kind, things, cells, containers }) => (things ?? (kind === "fill" ? containers : cells)).length > 0;
             return renumber(steps.flatMap((step) => [left(step), ...this.earlySteps(moved.get(step.number) ?? [], step.stage)]).filter(isWanted));
         }
 
@@ -132,10 +132,10 @@
             const { planner } = this;
             const of = (wanted) => targets.filter(({ kind }) => kind === wanted).map(({ what }) => what);
             const closed = targets.filter(({ isClosed }) => isClosed);
-            const things = of("things");
+            const withThings = (kind) => (of(kind).length ? [{ kind, y: null, cells: [], things: of(kind) }] : []);
             const containers = of("fill");
             containers.forEach((container) => { container.isCoveredLater = true; });
-            const steps = [...things.length ? [{ kind: "things", y: null, cells: [], things }] : [], ...planner.leverSteps(of("levers")), ...planner.fillSteps(containers)];
+            const steps = [...withThings("things"), ...planner.leverSteps(of("levers")), ...planner.fillSteps(containers), ...withThings("mobs")];
             return steps.map((step) => ({
                 ...step, stage, isEarly: true,
                 closed: closed.filter(({ kind, what }) => kind === step.kind && (step.things ?? step.containers ?? step.cells).includes(what)).map(({ cells: [cell] }) => ({ cell }))

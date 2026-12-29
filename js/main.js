@@ -28,10 +28,10 @@
     };
 
     async function start() {
-        const [itemAtlas, blockAtlas] = await Promise.all([App.loadImage(globalThis.ITEM_ATLAS), App.loadImage(globalThis.BLOCK_ATLAS), App.loadGameData(globalThis.GAME_DATA)]);
+        const [itemAtlas, blockAtlas, thingAtlas] = await Promise.all([App.loadImage(globalThis.ITEM_ATLAS), App.loadImage(globalThis.BLOCK_ATLAS), App.loadImage(globalThis.THINGS.atlas), App.loadGameData(globalThis.GAME_DATA)]);
         let renderer;
         try {
-            renderer = new App.Renderer(blockAtlas, App.game.shapes);
+            renderer = new App.Renderer(blockAtlas, App.game.shapes, thingAtlas);
         } catch (error) {
             console.warn("No 3D pictures:", error.message);
         }

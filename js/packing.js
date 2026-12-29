@@ -9,7 +9,7 @@
 
     // What one step uses, as groups that belong together: one per container, or one for the whole step.
     function loadsOfStep(structure, step, isSkipped = () => false) {
-        if (step.kind === "levers")
+        if (step.kind === "levers" || step.kind === "mobs")
             return [];
         if (step.kind === "fill")
             return step.containers.filter((container) => !isSkipped(container)).map(({ slots }) => slots.map(({ item, count }) => ({ item, count })));

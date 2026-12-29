@@ -9,10 +9,10 @@
 
     const TITLES = {
         block: "Place the blocks", machine: "Place the machines and the blocks around them", attached: "Add redstone and everything that needs a block to hold it", water: "Pour the water", lava: "Pour the lava",
-        waterPlant: "Add what stands in or on the water", things: "Put down the minecarts, stands and pictures", levers: "Switch on the levers", torches: "Add the torches that stay off", ahead: "Build the power for the next torches", close: "Close it up"
+        waterPlant: "Add what stands in or on the water", things: "Put down the minecarts, stands and pictures", mobs: "Bring the animals and mobs", levers: "Switch on the levers", torches: "Add the torches that stay off", ahead: "Build the power for the next torches", close: "Close it up"
     };
     const titleOf = (step) => (step.waitsFor === "torches" ? "Add the redstone next to the dark torches" : step.kind === "fill" ? `Fill the ${App.kindNames(step.containers)}` : TITLES[step.kind]);
-    const isAnywhere = ({ kind, isEarly }) => kind === "things" || kind === "levers" && !isEarly;
+    const isAnywhere = ({ kind, things, isEarly }) => things !== undefined || kind === "levers" && !isEarly;
     // Where a step is. Only what is built ahead and early levers can span more than one layer.
     function placeOf(build, step) {
         if (isAnywhere(step))
@@ -73,11 +73,12 @@
             build.progress.change({ step: number });
             this.picked = undefined;
             // The top of a door comes with the bottom, so it doesn't need a map of its own.
-            const own = new Set(step.cells);
+            this.cells = build.cellsOf(step);
+            const own = new Set(this.cells);
             const secondHalves = new Set(step.cells.map((cell) => App.secondHalfOf(build.structure, cell)).filter((cell) => own.has(cell)));
-            this.layers = [...new Set(step.cells.filter((cell) => !secondHalves.has(cell)).map((cell) => build.structure.position(cell)[1]))].sort((a, b) => a - b);
-            this.y = this.layers[0] ?? step.things?.[0].position[1] ?? 0;
-            this.numbers = step.kind === "fill" ? new Map(step.containers.flatMap(({ cells }, i) => (cells.length ? [[cells[0], i + 1]] : []))) : undefined;
+            this.layers = [...new Set(this.cells.filter((cell) => !secondHalves.has(cell)).map((cell) => build.structure.position(cell)[1]))].sort((a, b) => a - b);
+            this.y = this.layers[0] ?? 0;
+            this.numbers = this.numbersOf(step);
             this.viewer?.close();
             const contents = this.contents(step);
             const trip = this.trip(step);
@@ -90,8 +91,16 @@
             this.viewer?.redraw();
         }
 
+        // The numbers on the map, which are the same as in the list. What stands in the same spot shares a number.
+        numbersOf(step) {
+            const { structure } = this.build;
+            if (step.kind === "fill")
+                return new Map(step.containers.map(({ cells, position }, i) => [cells[0] ?? structure.index(...position), i + 1]));
+            return step.things && new Map(this.cells.map((cell, i) => [cell, i + 1]));
+        }
+
         // Scrolls the map to what's new, or to some of it, when it doesn't fit.
-        showNewBlocks(cells = this.step.cells, spare = 0) {
+        showNewBlocks(cells = this.cells, spare = 0) {
             const { structure } = this.build;
             const places = cells.map((cell) => structure.position(cell)).filter(([, y]) => y === this.y);
             if (!this.mapBox?.isConnected || places.length === 0)
@@ -131,7 +140,7 @@
 
         mapPicture(step) {
             const { build } = this;
-            if (step.kind === "things")
+            if (this.cells.length === 0)
                 return "";
             this.mapCanvas = make("canvas", { className: "map", role: "img", "aria-label": `Layer ${this.y + 1} from above. The list on this page says what is new.` });
             this.mapBox = make("div", { className: "map-box", tabindex: 0, role: "group", "aria-label": "Map, scroll to see all of it" }, this.mapCanvas);
@@ -148,7 +157,7 @@
                 } }, build.layerText(y))));
             const caption = make("span", {});
             const describe = () => {
-                caption.textContent = ` north is up.${step.kind === "fill" || step.kind === "levers" ? "" : App.mapLines.isOn ? " The outlined blocks are new." : " The faded blocks are from earlier steps."}`;
+                caption.textContent = ` north is up.${step.kind === "fill" || step.kind === "levers" || step.things ? "" : App.mapLines.isOn ? " The outlined blocks are new." : " The faded blocks are from earlier steps."}`;
             };
             describe();
             const lines = App.linesSwitch(App.mapLines, () => {
@@ -161,24 +170,23 @@
         picture3d(step) {
             const { build } = this;
             this.viewer = undefined;
-            if (step.kind === "things")
-                return "";
             if (!build.renderer) {
                 return make("p", { className: "quiet" }, "This browser can't draw the 3D picture. Everything else works.");
             }
             const canvas = make("canvas", { className: "view", role: "img", "aria-label": "The build so far in 3D. Arrow keys turn it, plus and minus zoom." });
             const colors = App.colors();
-            const lines = App.outline(build.structure, step.cells);
-            const heights = step.cells.map((cell) => build.structure.position(cell)[1]);
+            const lines = build.linesOf(step);
+            const names = App.namesOf(step.things ?? []);
+            const heights = build.heightsOf(step);
             const [lowest, highest] = [Math.min(...heights), Math.max(...heights)];
             const box = build.boxOfLayers(lowest - 2, highest);
             const middle = App.middleOf(build.boxOfLayers(lowest, highest));
-            const own = new Set(step.cells);
+            const own = new Set(this.cells);
             const rest = new App.SeeThrough(build, colors.paperNumbers);
             rest.shown = step.number;
             rest.setStep(step, build.structure.height - 1, { startsFresh: true });
             const viewer = this.viewer = new App.Viewer(canvas, build.renderer, {
-                box: () => box, middle: () => middle, isShown: (x, y, z) => {
+                box: () => box, middle: () => middle, names: () => names, isShown: (x, y, z) => {
                     const cell = build.structure.index(x, y, z);
                     return App.previous.isOn ? build.isPlaced(cell, step.number) : own.has(cell);
                 },
@@ -209,7 +217,7 @@
 
         legend(step) {
             const { structure, plan } = this.build;
-            if (step.kind === "fill")
+            if (step.kind === "fill" || step.things)
                 return make("p", { className: "legend" }, "The numbers are the same as in the list.");
             if (step.kind === "water" || step.kind === "lava")
                 return make("p", { className: "legend" }, LEGEND.drop);
@@ -230,10 +238,10 @@
         }
 
         drawMap() {
-            if (!this.mapBox?.isConnected || this.step.kind === "things")
+            if (!this.mapBox?.isConnected)
                 return;
             this.size = App.cellSize(this.build.structure, this.mapBox.clientWidth);
-            this.map.draw(this.mapCanvas, { step: this.step.number, y: this.y, cells: this.step.cells, size: this.size, picked: this.picked, numbers: this.numbers, hasLines: App.mapLines.isOn });
+            this.map.draw(this.mapCanvas, { step: this.step.number, y: this.y, cells: this.cells, size: this.size, picked: this.picked, numbers: this.numbers, hasLines: App.mapLines.isOn });
         }
 
         pointAt(event) {
@@ -344,6 +352,10 @@
                 tips.push("Switch these on now. Later steps close them in, and then you can't get to them anymore.");
             if (step.isEarly && step.kind === "things")
                 tips.push("Put these down now. Later steps close them in, and then you can't get to them anymore.");
+            if (step.isEarly && step.kind === "mobs")
+                tips.push("Get these in now. Later steps close them in, and then you can't get to them anymore.");
+            if (step.kind === "mobs")
+                tips.push("This is where they stood when the build was saved. If they can walk around in there, the exact spot doesn't matter.");
             if (step.kind === "close")
                 tips.push("These blocks waited on purpose. With them in place you couldn't get to the spots of the step before.");
             tips.push(...this.closedTips(step));
@@ -411,7 +423,7 @@
         parts(step) {
             if (step.kind === "fill")
                 return this.fillList(step);
-            if (step.kind === "things")
+            if (step.things)
                 return this.thingList(step);
             return make("section", {}, make("h3", {}, step.kind === "levers" ? "These go on" : "You need"), make("ul", { className: "parts" }, this.groupParts(step).map(({ item, count: amount, ways }) =>
                 make("li", {}, this.build.icons.of(item), make("div", {}, make("p", {}, make("strong", {}, `${count(amount)} × `), App.itemText(item)), this.wayList(ways)))))
@@ -599,7 +611,16 @@
 
         thingList(step) {
             const { build } = this;
-            return make("ul", { className: "parts" }, step.things.map(({ item, position }) => make("li", {}, build.icons.of(item), make("div", {}, make("p", {}, App.itemText(item)), make("p", { className: "quiet" }, build.positionText(position))))));
+            const spots = new Map();
+            for (const { item, name, position } of step.things) {
+                const key = `${item?.key ?? name} ${position}`;
+                const spot = spots.get(key) ?? { item, name, position, amount: 0 };
+                spot.amount++;
+                spots.set(key, spot);
+            }
+            const picture = ({ item, position }) => [this.numbers.has(build.structure.index(...position)) && make("span", { className: "number" }, String(this.numbers.get(build.structure.index(...position)))), item && build.icons.of(item)];
+            return make("ul", { className: "parts things" }, [...spots.values()].map((spot) => make("li", {}, picture(spot),
+                make("div", {}, make("p", {}, spot.amount > 1 && make("strong", {}, `${count(spot.amount)} × `), spot.item ? App.itemText(spot.item) : spot.name), make("p", { className: "quiet" }, build.positionText(spot.position))))));
         }
 
         allSteps() {

@@ -450,19 +450,21 @@
                     add({ ...group, stage });
             });
             const last = this.structure.height - 1;
-            const { things } = App.sortEntities(this.structure);
+            const { things, animals } = App.sortEntities(this.structure);
             if (things.length)
                 add({ kind: "things", y: null, cells: [], things, stage: last, isFinish: true });
             this.leverSteps(this.leversToSwitch()).forEach((step) => add({ ...step, stage: last, isFinish: true }));
             // Things go in at the end, when the redstone works.
             this.fillSteps(this.containers.filter(({ slots }) => slots.length > 0)).forEach((step) => add({ ...step, stage: last, isFinish: true }));
+            if (animals.length)
+                add({ kind: "mobs", y: null, cells: [], things: animals, stage: last, isFinish: true });
             return steps;
         }
 
         // Late parts, and what moves to where you can get to it, count on their own in the ids, so what was ticked off stays with the right step.
         numberSteps(steps) {
-            const counts = { late: 0, moved: 0, others: 0 };
-            const groupOf = ({ isLate, kind }) => (isLate ? "late" : ["fill", "levers", "things", "close"].includes(kind) ? "moved" : "others");
+            const counts = { late: 0, moved: 0, mobs: 0, others: 0 };
+            const groupOf = ({ isLate, kind }) => (isLate ? "late" : kind === "mobs" ? "mobs" : ["fill", "levers", "things", "close"].includes(kind) ? "moved" : "others");
             return this.withSecondHalves(steps).map((step, i) => ({ ...step, number: i + 1, id: `${step.isLate ? "late-" : ""}${step.kind}-${step.y ?? "all"}-${counts[groupOf(step)]++}` }));
         }
 
@@ -640,7 +642,7 @@
                 group.get(key).cells.push(cell);
             }
             const inOrder = (number) => [...groups.get(number)?.values() ?? []].sort((a, b) => (a.kind === "torches" ? 0 : 1) - (b.kind === "torches" ? 0 : 1) || a.y - b.y);
-            return inOrder(0).concat(steps.flatMap((step) => [step, ...inOrder(step.number)])).filter(({ kind, cells }) => kind === "things" || kind === "fill" || cells.length > 0);
+            return inOrder(0).concat(steps.flatMap((step) => [step, ...inOrder(step.number)])).filter(({ kind, cells, things }) => things || kind === "fill" || cells.length > 0);
         }
 
         // The places nobody can get to any more by the step they want to wait for.

@@ -22,7 +22,8 @@
         in vec4 a_steps;
         out vec2 v_uv;
         flat out vec4 v_rect;
-        flat out float v_shade, v_fade;
+        flat out vec3 v_shade;
+        flat out float v_fade;
         void main() {
             vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
             int face = int(a_place.w);
@@ -41,7 +42,7 @@
                 return;
             }
             v_uv = v_rect.xy + v_rect.zw * vec2(corner.x, 1.0 - corner.y);
-            v_shade = right.w;
+            v_shade = vec3(right.w);
             v_fade = a_steps.x == u_step && !u_fadesAll ? 0.0 : y < u_high ? u_deepFade : u_fade;
             gl_Position = u_view * vec4(vec3(a_place.x, y, a_place.z) + start.xyz + right.xyz * corner.x + up.xyz * corner.y, 1.0);
         }`;
@@ -53,17 +54,47 @@
         uniform float u_opacity;
         in vec2 v_uv;
         flat in vec4 v_rect;
-        flat in float v_shade, v_fade;
+        flat in vec3 v_shade;
+        flat in float v_fade;
+        uniform vec2 u_atlasSize;
         out vec4 color;
         void main() {
             vec2 low = min(v_rect.xy, v_rect.xy + v_rect.zw), high = max(v_rect.xy, v_rect.xy + v_rect.zw);
-            vec4 texel = texture(u_atlas, clamp(v_uv, low + 0.02, high - 0.02) / 1024.0);
+            vec4 texel = texture(u_atlas, clamp(v_uv, low + 0.02, high - 0.02) / u_atlasSize);
             if (texel.a < 0.06 || (texel.a > 0.95) == u_seeThrough)
                 discard;
             vec3 lit = texel.rgb * v_shade;
             float grey = dot(lit, vec3(0.3, 0.6, 0.1));
             lit = mix(lit, vec3(grey), v_fade * 0.5);
             color = vec4(mix(lit, u_paper, v_fade), (u_seeThrough ? texel.a : 1.0) * u_opacity);
+        }`;
+    // Minecarts and the like can stand anywhere and at any angle, so every side comes with its own corner and edges.
+    const THING_VERTEX = `#version 300 es
+        precision highp float;
+        uniform mat4 u_view;
+        uniform float u_step, u_low, u_high, u_fade, u_deepFade;
+        uniform bool u_fadesAll;
+        in vec4 a_start, a_right, a_up, a_rect;
+        out vec2 v_uv;
+        flat out vec4 v_rect;
+        flat out vec3 v_shade;
+        flat out float v_fade;
+        void main() {
+            float y = a_start.w, from = a_up.w;
+            if (from > u_step || y < u_low || y > u_high) {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                return;
+            }
+            vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+            v_rect = a_rect;
+            v_uv = v_rect.xy + v_rect.zw * vec2(corner.x, 1.0 - corner.y);
+            vec3 facing = normalize(cross(a_right.xyz, a_up.xyz));
+            // A slanted side gets a mix of the shades of the sides it leans to.
+            vec3 shades = mix(vec3(${SHADE[4]}, ${SHADE[0]}, ${SHADE[2]}), vec3(${SHADE[5]}, ${SHADE[1]}, ${SHADE[3]}), step(0.0, facing));
+            int dye = int(a_right.w);
+            v_shade = dot(facing * facing, shades) * vec3(dye >> 16, dye >> 8 & 255, dye & 255) / 255.0;
+            v_fade = from == u_step && !u_fadesAll ? 0.0 : y < u_high ? u_deepFade : u_fade;
+            gl_Position = u_view * vec4(a_start.xyz + a_right.xyz * corner.x + a_up.xyz * corner.y, 1.0);
         }`;
     const LINE_VERTEX = `#version 300 es
         precision highp float;
@@ -112,18 +143,24 @@
         return x * x * SHADE[x < 0 ? 4 : 5] + y * y * SHADE[y < 0 ? 0 : 1] + z * z * SHADE[z < 0 ? 2 : 3];
     }
 
+    // One face of the table, as a corner, its two edges and its part of the picture.
+    function quadOf(faces, face) {
+        const at = face * FACE_WIDTH;
+        const { right, up, normal } = faceAxes(faces, at);
+        const across = scaled(right, faces[at + 7] / 16);
+        const upwards = scaled(up, faces[at + 8] / 16);
+        const start = plus(scaled(faces.slice(at + 4, at + 7), 1 / 16), scaled(plus(across, upwards), -0.5));
+        return { start, right: across, up: upwards, normal, rect: faces.slice(at + 11, at + 15) };
+    }
+
     function faceTable(faces) {
         const count = faces.length / FACE_WIDTH;
         const height = Math.ceil(count / FACES_PER_ROW);
         const table = new Float32Array(FACES_PER_ROW * TEXELS_PER_FACE * 4 * height);
         for (let face = 0; face < count; face++) {
-            const at = face * FACE_WIDTH;
-            const { right, up, normal } = faceAxes(faces, at);
-            const across = scaled(right, faces[at + 7] / 16);
-            const upwards = scaled(up, faces[at + 8] / 16);
-            const start = plus(scaled(faces.slice(at + 4, at + 7), 1 / 16), scaled(plus(across, upwards), -0.5));
-            const side = faces[at] < 0 ? -1 : faces[at] & 7;
-            table.set([...start, side, ...across, shadeOf(normal), ...upwards, 0, ...faces.slice(at + 11, at + 15)], face * TEXELS_PER_FACE * 4);
+            const { start, right, up, normal, rect } = quadOf(faces, face);
+            const cull = faces[face * FACE_WIDTH];
+            table.set([...start, cull < 0 ? -1 : cull & 7, ...right, shadeOf(normal), ...up, 0, ...rect], face * TEXELS_PER_FACE * 4);
         }
         return { table, width: FACES_PER_ROW * TEXELS_PER_FACE, height };
     }
@@ -171,7 +208,7 @@
     }
 
     class Renderer {
-        constructor(atlas, shapes) {
+        constructor(atlas, shapes, thingAtlas) {
             this.shapes = shapes;
             this.canvas = document.createElement("canvas");
             const gl = this.gl = this.canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -180,10 +217,16 @@
             this.canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); this.isLost = true; });
             this.maxSize = Math.min(4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS));
             this.faceProgram = this.program(FACE_VERTEX, FACE_FRAGMENT, ["a_place", "a_steps"]);
+            this.thingProgram = this.program(THING_VERTEX, FACE_FRAGMENT, ["a_start", "a_right", "a_up", "a_rect"]);
             this.lineProgram = this.program(LINE_VERTEX, LINE_FRAGMENT, ["a_from", "a_to"]);
             const { table, width, height } = faceTable(shapes.faces);
             this.faceTexture = this.texture(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, table));
             this.atlasTexture = this.texture(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas));
+            this.atlasSize = [atlas.width, atlas.height];
+            if (thingAtlas) {
+                this.thingTexture = this.texture(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, thingAtlas));
+                this.thingAtlasSize = [thingAtlas.width, thingAtlas.height];
+            }
         }
 
         program(vertex, fragment, attributes) {
@@ -251,10 +294,38 @@
 
         forget(scene) {
             this.gl.deleteBuffer(scene.buffer);
+            scene.things?.forEach(({ buffer }) => this.gl.deleteBuffer(buffer));
         }
 
-        // The whole structure, with the step in which every block goes in. only: just these cells.
-        structureScene(structure, stepOf, waterStepOf, glowsFrom, only) {
+        // The picture for the animals and mobs comes later, only when a build has them.
+        addMobs(atlas) {
+            const { gl } = this;
+            this.mobTexture ??= this.texture(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas));
+            this.mobAtlasSize = [atlas.width, atlas.height];
+        }
+
+        // Puts minecarts, animals and the like on the graphics card: [{ shape, layer, step }]. Their own sides and the blocks in them use other pictures.
+        thingScenes(things) {
+            const { gl } = this;
+            return [["own", this.thingTexture, this.thingAtlasSize], ["blocks", this.atlasTexture, this.atlasSize], ["mobs", this.mobTexture, this.mobAtlasSize]].flatMap(([part, texture, size]) => {
+                const numbers = things.flatMap(({ shape, layer, step }) => (shape?.[part] ?? []).flatMap(({ start, right, up, rect, dye = 0xffffff }) =>
+                    [...start, layer, ...right, dye, ...up, step, ...rect]));
+                if (numbers.length === 0 || !texture)
+                    return [];
+                const buffer = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(numbers), gl.STATIC_DRAW);
+                return [{ buffer, count: numbers.length / 16, texture, size }];
+            });
+        }
+
+        // The whole structure, with the step in which every block goes in. only: just these cells. things: what isn't a block.
+        async structureScene(structure, stepOf, waterStepOf, glowsFrom, only, things = []) {
+            const scene = await this.blockScene(structure, stepOf, waterStepOf, glowsFrom, only);
+            return Object.assign(scene, { things: this.thingScenes(things) });
+        }
+
+        blockScene(structure, stepOf, waterStepOf, glowsFrom, only) {
             const water = { id: "water", states: { liquid_depth: 0 } };
             const stepAt = (cell) => (stepOf[cell] < 0 ? NEVER : stepOf[cell]);
             // What isn't built in any step, like flowing water, is always there. With only some cells, there's nothing else to see.
@@ -338,41 +409,63 @@
         // opacity: less than 1 makes it see-through as a whole. You then see the front of it only, not every block behind it.
         drawFaces(scene, view, { step = NEVER - 1, low = 0, high = NEVER, isCut = false, fade = 0, deepFade = fade, fadesAll = false, paper = [1, 1, 1], opacity = 1 }) {
             const { gl } = this;
-            const { program, uniforms } = this.faceProgram;
-            gl.useProgram(program);
-            gl.uniformMatrix4fv(uniforms.u_view, false, view);
-            for (const [name, value] of Object.entries({ u_step: step, u_low: low, u_high: high, u_fade: fade, u_deepFade: deepFade, u_opacity: opacity }))
-                gl.uniform1f(uniforms[name], value);
-            for (const [name, isOn] of Object.entries({ u_isCut: isCut, u_fadesAll: fadesAll }))
-                gl.uniform1i(uniforms[name], Number(isOn));
-            gl.uniform3fv(uniforms.u_paper, paper);
-            gl.uniform1i(uniforms.u_faces, 0);
-            gl.uniform1i(uniforms.u_atlas, 1);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, this.faceTexture);
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture);
-            gl.bindBuffer(gl.ARRAY_BUFFER, scene.buffer);
-            const stride = NUMBERS_PER_FACE * 2;
-            for (const [place, size, offset] of [[0, 4, 0], [1, 4, 8]]) {
-                gl.enableVertexAttribArray(place);
-                gl.vertexAttribPointer(place, size, gl.UNSIGNED_SHORT, false, stride, offset);
-                gl.vertexAttribDivisor(place, 1);
-            }
+            const setUp = ({ program, uniforms }, texture, size) => {
+                gl.useProgram(program);
+                gl.uniformMatrix4fv(uniforms.u_view, false, view);
+                for (const [name, value] of Object.entries({ u_step: step, u_low: low, u_high: high, u_fade: fade, u_deepFade: deepFade, u_opacity: opacity }))
+                    gl.uniform1f(uniforms[name], value);
+                gl.uniform1i(uniforms.u_fadesAll, Number(fadesAll));
+                gl.uniform3fv(uniforms.u_paper, paper);
+                gl.uniform2fv(uniforms.u_atlasSize, size);
+                gl.uniform1i(uniforms.u_atlas, 1);
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D, texture);
+            };
+            const readNumbers = (buffer, places, type, stride) => {
+                gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+                for (const [place, offset] of places.entries()) {
+                    gl.enableVertexAttribArray(place);
+                    gl.vertexAttribPointer(place, 4, type, false, stride, offset);
+                    gl.vertexAttribDivisor(place, 1);
+                }
+            };
+            const drawBlocks = (isSeeThrough) => {
+                const { uniforms } = this.faceProgram;
+                setUp(this.faceProgram, this.atlasTexture, this.atlasSize);
+                gl.uniform1i(uniforms.u_isCut, Number(isCut));
+                gl.uniform1i(uniforms.u_seeThrough, Number(isSeeThrough));
+                gl.uniform1i(uniforms.u_faces, 0);
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, this.faceTexture);
+                readNumbers(scene.buffer, [0, 8], gl.UNSIGNED_SHORT, NUMBERS_PER_FACE * 2);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
+            };
+            const drawThings = (isSeeThrough) => {
+                for (const { buffer, count, texture, size } of scene.things ?? []) {
+                    setUp(this.thingProgram, texture, size);
+                    gl.uniform1i(this.thingProgram.uniforms.u_seeThrough, Number(isSeeThrough));
+                    readNumbers(buffer, [0, 16, 32, 48], gl.FLOAT, 64);
+                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                }
+                [2, 3].forEach((place) => gl.disableVertexAttribArray(place));
+            };
+            const drawAll = (isSeeThrough) => {
+                drawBlocks(isSeeThrough);
+                drawThings(isSeeThrough);
+            };
             gl.enable(gl.CULL_FACE);
             for (const isSeeThrough of [false, true]) {
-                gl.uniform1i(uniforms.u_seeThrough, Number(isSeeThrough));
                 gl.depthMask(!isSeeThrough);
                 if (!isSeeThrough && opacity < 1) {
                     gl.colorMask(false, false, false, false);
-                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
+                    drawAll(isSeeThrough);
                     gl.colorMask(true, true, true, true);
                 }
                 if (isSeeThrough || opacity < 1) {
                     gl.enable(gl.BLEND);
                     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
                 }
-                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
+                drawAll(isSeeThrough);
             }
             gl.disable(gl.BLEND);
             gl.depthMask(true);
@@ -454,5 +547,5 @@
         return new Float32Array(lines);
     }
 
-    Object.assign(App, { Renderer, Camera, outline, faceAxes });
+    Object.assign(App, { Renderer, Camera, outline, faceAxes, quadOf });
 })();

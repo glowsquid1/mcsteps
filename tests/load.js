@@ -4,11 +4,13 @@ const path = require("path");
 const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
-const SCRIPTS = ["nbt", "gamedata", "double-chest", "oldblocks", "structure", "neighbors", "items", "blocks", "containers", "materials", "power", "reach", "access", "plan", "packing", "render", "build", "progress"];
+const SCRIPTS = ["nbt", "gamedata", "double-chest", "oldblocks", "structure", "neighbors", "items", "blocks", "containers", "materials", "power", "reach", "access", "plan", "packing", "render", "mobs", "things", "build", "progress"];
 
 async function loadApp() {
     globalThis.window = globalThis;
     vm.runInThisContext(fs.readFileSync(path.join(ROOT, "data/game-data.js"), "utf8"));
+    vm.runInThisContext(fs.readFileSync(path.join(ROOT, "data/things.js"), "utf8"));
+    vm.runInThisContext(fs.readFileSync(path.join(ROOT, "data/mobs.js"), "utf8"));
     for (const name of SCRIPTS)
         vm.runInThisContext(fs.readFileSync(path.join(ROOT, `js/${name}.js`), "utf8"), { filename: `${name}.js` });
     await globalThis.App.loadGameData(globalThis.GAME_DATA);

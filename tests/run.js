@@ -629,6 +629,51 @@ test("the timelapse adds every block, in the order of the steps", async () => {
     }
 });
 
+test("minecarts stand on their rail, animals get a step while you can still reach them, and the timelapse shows both in order", async () => {
+    const at = (id, x, y, z, more = {}) => ({ identifier: `minecraft:${id}`, Pos: [x, y, z].map(float), Rotation: [float(0), float(0)], ...more });
+    const blocks = { "0,1,1": ["rail", { rail_direction: 1 }] };
+    for (let x = 0; x < 6; x++) {
+        for (let z = 0; z < 3; z++)
+            blocks[`${x},0,${z}`] = ["stone"];
+    }
+    for (let i = 0; i < 27; i++) {
+        const [x, y, z] = [3 + i % 3, 1 + Math.floor(i / 9), Math.floor(i / 3) % 3];
+        if (x !== 4 || z !== 1 || y === 3)
+            blocks[`${x},${y},${z}`] = ["stone"];
+    }
+    const { structure, plan, stepAt } = await all({ size: [6, 4, 3], blocks, entities: [at("chest_minecart", 0.5, 1.4375, 1.5), at("chest_boat", 1.5, 1.375, 0.5, { Variant: 7 }), at("villager_v2", 4.5, 1, 1.5), at("cow", 1.5, 1, 2.5)] });
+    const found = App.findThings(structure, plan.steps);
+    const [cart, raft, villager, cow] = ["Minecart with Chest", "Bamboo Chest Raft", "Villager", "Cow"].map((wanted) => found.find(({ name }) => name === wanted));
+    const [low, high] = cart.bounds;
+    assert.ok(Math.abs((low[0] + high[0]) / 2 - 0.5) < 0.01 && low[1] >= 1 && low[1] < 1.1 && high[0] - low[0] > high[2] - low[2], "the minecart lies along its rail");
+    assert.ok(cart.shape.blocks.length > 0 && raft.shape.own.length > 0 && !villager.shape);
+    assert.ok(villager.step < stepAt(4, 3, 1), "the villager goes in before the roof");
+    assert.equal(cow.step, plan.steps.length);
+    assert.deepEqual(App.namesOf([villager, { ...villager, name: "Zombie" }, villager, cart]).map(({ text }) => text), ["2 × Villager, Zombie"]);
+    const { things, ends } = App.momentsOf(plan);
+    assert.equal(things.length, 2);
+    assert.ok(things.every(({ step }) => step > ends[cart.step - 1] && step <= ends[cart.step]));
+});
+
+test("every animal and mob has a model that fits its kind, and one the site doesn't know keeps its name", async () => {
+    await App.loadMobs();
+    const ids = Object.keys(App.mobs.mobs);
+    assert.ok(ids.length > 85, `only ${ids.length} mobs`);
+    const at = (id, more = {}) => ({ identifier: `minecraft:${id}`, Pos: [2.5, 1, 2.5].map(float), Rotation: [float(0), float(0)], ...more });
+    const show = async (...entities) => {
+        const { structure, plan } = await all({ size: [5, 4, 5], blocks: { "0,0,0": ["stone"] }, entities });
+        return App.findThings(structure, plan.steps);
+    };
+    const without = (await show(...ids.map((id) => at(id)))).filter(({ shape }) => !shape?.mobs?.length);
+    assert.deepEqual(without.map(({ name }) => name), []);
+    const [cow, calf, white, pink, unknown] = await show(at("cow"), at("cow", { IsBaby: 1 }), at("sheep"), at("sheep", { Color: 6 }), at("not_a_mob"));
+    const height = ({ bounds: [low, high] }) => high[1] - low[1];
+    assert.ok(height(calf) < height(cow) * 0.8, "a calf is smaller than a cow");
+    const dyes = ({ shape }) => new Set(shape.mobs.map(({ dye }) => dye));
+    assert.notDeepEqual(dyes(white), dyes(pink));
+    assert.ok(!unknown?.shape);
+});
+
 test("the page asks for the newest files (if not: node tools/stamp.js)", () => {
     const html = fs.readFileSync(PAGE, "utf8").replace(/\r\n/g, "\n");
     assert.ok(stamped(html) === html, "a file changed after the last stamp");

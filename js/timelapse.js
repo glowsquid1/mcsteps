@@ -7,22 +7,26 @@
     // After a hiccup it goes on from where it was, instead of jumping.
     const LONGEST_FRAME = 100;
 
-    // The moment at which every block and all water appears. ends: the last moment of every step.
+    // The moment at which every block, all water and every minecart appears. ends: the last moment of every step.
     function momentsOf({ steps, stepOf, waterStepOf }) {
         const placed = steps.map(({ number, cells, flow = [] }) => cells.concat(flow).filter((cell) => stepOf[cell] === number || waterStepOf[cell] === number));
-        const total = placed.reduce((sum, cells) => sum + cells.length, 0);
+        const put = steps.map((step) => (step.things ?? []).filter(({ shape }) => shape));
+        const total = placed.concat(put).reduce((sum, list) => sum + list.length, 0);
         const last = Math.max(1, Math.min(total, MOST_MOMENTS));
         const blocks = new Int32Array(stepOf.length).fill(-1), water = new Int32Array(stepOf.length).fill(-1);
+        const things = [];
         const ends = [0];
         let count = 0;
+        const next = () => 1 + Math.floor(count++ * last / total);
         steps.forEach(({ number }, i) => {
             for (const cell of placed[i]) {
-                const moment = 1 + Math.floor(count++ * last / total);
+                const moment = next();
                 if (stepOf[cell] === number)
                     blocks[cell] = moment;
                 if (waterStepOf[cell] === number)
                     water[cell] = moment;
             }
+            things.push(...put[i].map((thing) => ({ ...thing, step: next() })));
             ends[number] = Math.max(ends[number - 1] ?? 0, count && 1 + Math.floor((count - 1) * last / total));
         });
         // What no step places, like water that flows in by itself, comes at the end.
@@ -32,7 +36,7 @@
             if (waterStepOf[cell] >= 0 && water[cell] < 0)
                 water[cell] = ends[waterStepOf[cell]] || last;
         }
-        return { blocks, water, ends, last, total };
+        return { blocks, water, things, ends, last, total };
     }
 
     class Timelapse {
@@ -48,12 +52,12 @@
 
         async prepare() {
             const { structure, plan, renderer } = this.build;
-            const { blocks, water, ends, last, total } = momentsOf(plan);
+            const { blocks, water, things, ends, last, total } = momentsOf(plan);
             const glowsFrom = (cell) => {
                 const from = plan.glowsFrom.get(cell)?.from ?? 0;
                 return from > plan.stepOf[cell] ? ends[from] : 0;
             };
-            const scene = await renderer.structureScene(structure, blocks, water, glowsFrom);
+            const scene = await renderer.structureScene(structure, blocks, water, glowsFrom, undefined, things);
             if (this.isClosed) {
                 renderer.forget(scene);
                 return;

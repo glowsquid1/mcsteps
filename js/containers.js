@@ -121,16 +121,16 @@
     // Everything to put down that isn't a block, and the animals that were saved along.
     function sortEntities(structure) {
         const things = [];
-        const mobs = new Map();
+        const animals = [];
         for (const entity of structure.entities) {
             const item = entityItem(entity);
             if (item)
                 things.push({ entity, item, position: entityCell(entity) });
             else if (!NOT_THINGS.test(entity.id))
-                mobs.set(entity.id, (mobs.get(entity.id) ?? 0) + 1);
+                animals.push({ entity, position: entityCell(entity) });
         }
-        return { things, mobs };
+        return { things, animals };
     }
 
-    Object.assign(App, { findContainers, sortEntities, kindOf, chestNote, otherHalf });
+    Object.assign(App, { BOATS, findContainers, sortEntities, kindOf, chestNote, otherHalf });
 })();
