@@ -4,7 +4,7 @@ Opens a Minecraft Bedrock `.mcstructure` file and shows three things: every item
 
 ## Open it
 
-Go to [mcsteps.com](https://mcsteps.com), or download this project and double-click `index.html`. Then drop your file on the page. Nothing has to be installed, and your file stays on your computer. mcsteps.com counts visits with Google Analytics, only if you say yes, and never sends your file or its name.
+Go to [mcsteps.com](https://mcsteps.com), or download this project and double-click `index.html`. Then drop your file on the page. Nothing has to be installed, and your file stays on your computer. mcsteps.com counts visits with [Umami](https://umami.is), without cookies, and never sends your file or its name.
 
 What you tick off is remembered per file, in the browser you use. The last five builds are kept there too, so you can go on with one click. "Save or move my progress" makes a backup file, for safety or for another device.
 
@@ -14,7 +14,7 @@ What you tick off is remembered per file, in the browser you use. The last five 
 - `data/`: block shapes, names and pictures. `python tools/build_data.py` makes them again. That is only needed when Minecraft adds blocks. `example.js` is the small example build, made by `node tools/make_example.js`.
 - `tests/`: `node tests/run.js` checks tiny builds with known answers. Add the path of a `.mcstructure` file to check that one too.
 - `tools/stamp.js`: run `node tools/stamp.js` before every upload. It gives changed files a new address in `index.html`, so browsers load them right away. The tests fail when you forget it. `newest.js` refreshes a page that a browser kept from before.
-- `js/visits.js`: asks if a visit may be counted. It only does something on mcsteps.com. Hosting your own copy? Then it stays off.
+- `js/visits.js`: counts visits. It only does something on mcsteps.com. Hosting your own copy? Then it stays off.
 
 ## License and credits
 
