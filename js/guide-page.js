@@ -22,7 +22,7 @@
     }
     const LEGEND = {
         arrow: later("Arrow: where the front, the pour, the push or the signal goes"), ring: later("Dot in a ring: points up. Cross in a ring: points down"),
-        delay: later("1 to 4: repeater delay"), mode: later("C: comparator in compare mode. S: subtract mode"), face: later("face: the side of the observer that looks"),
+        delay: later("1 to 4: repeater delay"), mode: later("C: comparator in compare mode. S: subtract mode"), face: later("face: the side of the observer that looks"), back: later("back: the side of the observer with the red dot. Its face looks down"),
         temporary: later("!: nothing to place it against yet, use a temporary block"), drop: later("Drop: one bucket"), note: later("Number: how often to use the note block"), half: later("T: top half"), joint: later("Bar between two chests: one double chest")
     };
 
@@ -115,11 +115,37 @@
             const tick = make("input", { type: "checkbox", checked: build.progress.isDone(step) });
             tick.addEventListener("change", () => this.setDone(step, tick.checked));
             this.tick = tick;
+            const skip = this.skipTo(step);
             return make("header", { className: "step-top" },
                 make("p", { className: "step-number" }, make("span", {}, String(step.number)), make("small", {}, t("of {total}", { total: count(steps.length) }))),
-                make("div", { className: "step-title" }, make("h2", {}, titleOf(step)), make("p", {}, placeOf(build, step), isAnywhere(step) ? "" : ` ${t("of {total}", { total: count(build.structure.height) })}`)),
+                make("div", { className: "step-title" }, make("h2", {}, titleOf(step)), make("p", {}, placeOf(build, step), isAnywhere(step) ? "" : ` ${t("of {total}", { total: count(build.structure.height) })}`),
+                    skip.button),
                 make("div", { className: "step-buttons" }, this.moveButtons(step),
-                    make("label", { className: "tick" }, tick, t("Done"))));
+                    make("label", { className: "tick" }, tick, t("Done"))),
+                skip.form);
+        }
+
+        // Goes straight to any step, without ticking off the ones in between.
+        skipTo(step) {
+            const last = this.build.plan.steps.length;
+            const go = (number) => {
+                this.open(Math.min(last, Math.max(1, number)));
+                this.element.scrollIntoView({ block: "start" });
+            };
+            const number = make("input", { type: "number", min: 1, max: last, inputmode: "numeric", id: "skip-to", value: step.number });
+            const form = make("form", { className: "skip", hidden: true, novalidate: true, onsubmit: (event) => {
+                event.preventDefault();
+                if (number.value)
+                    go(Math.round(number.value));
+            } }, make("label", { for: "skip-to" }, t("Step number")), number, make("span", { className: "quiet" }, t("of {total}", { total: count(last) })),
+                make("button", { type: "submit", className: "button main" }, t("Go@verb")), make("button", { type: "button", className: "button", onclick: () => go(last) }, t("Last step")));
+            const button = make("button", { type: "button", className: "link", "aria-expanded": "false", onclick: () => {
+                form.hidden = !form.hidden;
+                button.setAttribute("aria-expanded", String(!form.hidden));
+                if (!form.hidden)
+                    number.select();
+            } }, t("Skip to a step"));
+            return { button, form };
         }
 
         moveButtons(step) {
@@ -232,7 +258,7 @@
                 if (App.otherHalf(structure, cell, structure.data.get(cell) ?? {}) >= 0)
                     used.add("joint");
                 if (mark && block.id !== "lever")
-                    used.add({ C: "mode", S: "mode", T: "half", eye: "face" }[mark] ?? (block.id === "noteblock" ? "note" : "delay"));
+                    used.add({ C: "mode", S: "mode", T: "half", eye: arrow === 0 ? "back" : "face" }[mark] ?? (block.id === "noteblock" ? "note" : "delay"));
             }
             return used.size > 0 && make("ul", { className: "legend" }, [...used].map((name) => make("li", {}, t(LEGEND[name]))));
         }
@@ -335,7 +361,7 @@
             if (step.isLate)
                 tips.push(...this.torchTips(step), ...this.blinkTips(step));
             if (has(/^observer$/))
-                tips.push(t("Observers may fire while you build. That's fine."));
+                tips.push(t("Observers go down with the face away from you and the red dot towards you. They may fire while you build, that's fine."));
             if (step.kind === "water") {
                 const inside = step.cells.filter((cell) => !App.isLiquid(structure.blockAt(cell).id)).length;
                 if (inside)

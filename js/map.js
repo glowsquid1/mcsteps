@@ -5,6 +5,11 @@
     const MARGIN = 26;
     const POINTS = { [NORTH]: [0, -1], [SOUTH]: [0, 1], [WEST]: [-1, 0], [EAST]: [1, 0] };
     const FULL_TURN = Math.PI * 2;
+    // Where the arrow and the word go on an observer, as parts of the block: the arrow's middle and length, the word's middle.
+    const OBSERVER = {
+        [NORTH]: [0.5, 0.67, 0.5, 0.5, 0.2], [SOUTH]: [0.5, 0.33, 0.5, 0.5, 0.8], [WEST]: [0.5, 0.36, 0.74, 0.34, 0.8], [EAST]: [0.5, 0.36, 0.74, 0.66, 0.8],
+        [UP]: [0.5, 0.36, 0.74, 0.5, 0.8], [DOWN]: [0.5, 0.36, 0.74, 0.5, 0.8]
+    };
     // Arrows are see-through, so the block under them stays recognizable.
     const ARROW_STRENGTH = { edge: 0.75, line: 0.45 };
 
@@ -157,13 +162,24 @@
             }
             const block = structure.blockAt(cell);
             const { arrow, mark, quiet } = App.describe(block, structure.data.get(cell));
+            const text = kind === "levers" ? "ON" : block.id === "lever" ? "" : plan.planner.needsTemporary.has(cell) ? "!" : mark;
+            if (text === "eye") {
+                this.drawObserver(context, arrow, left, top, size);
+                return;
+            }
             if (arrow >= 0 && !App.isSecondHalf(structure, cell))
                 this.arrow(context, arrow, ...middle, size * (quiet ? 0.62 : 0.74), quiet);
             if (/chest$/.test(block.id))
                 this.drawJoint(context, cell, size);
-            const text = kind === "levers" ? "ON" : block.id === "lever" ? "" : plan.planner.needsTemporary.has(cell) ? "!" : mark;
             if (text)
-                this.label(context, text === "eye" ? "face" : text, left + size * 0.5, top + size * (arrow >= 0 ? 0.8 : 0.5), Math.max(8, size * 0.27), this.colors.ink, this.colors.onInk);
+                this.label(context, text, left + size * 0.5, top + size * (arrow >= 0 ? 0.8 : 0.5), Math.max(8, size * 0.27), this.colors.ink, this.colors.onInk);
+        }
+
+        // The word "face" is on the side with the face, and the arrow points to it. When the face looks down, the map shows the back.
+        drawObserver(context, side, left, top, size) {
+            const [arrowX, arrowY, length, wordX, wordY] = OBSERVER[side];
+            this.arrow(context, side, left + size * arrowX, top + size * arrowY, size * length, false);
+            this.label(context, side === DOWN ? "back" : "face", left + size * wordX, top + size * wordY, Math.max(8, size * 0.27), this.colors.ink, this.colors.onInk);
         }
 
         // A bar over the seam of a double chest.

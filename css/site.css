@@ -237,6 +237,9 @@ summary { cursor: pointer; min-height: 44px; padding: 0.6rem 0; }
 .step-number span { font-size: clamp(3rem, 2rem + 4vw, 5rem); line-height: 0.9; font-variant-numeric: tabular-nums; }
 .step-title h2, .step-title p { margin: 0; }
 .step-title p { color: var(--quiet); }
+.skip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.skip[hidden] { display: none; }
+.skip input { width: 6rem; }
 .step-end { display: flex; gap: 0.5rem; margin-top: 1.5rem; }
 .step-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .step-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 1.5rem 1.75rem; align-items: start; }
@@ -325,7 +328,7 @@ body:has(.is-full) { overflow: hidden; }
     .step-map { grid-row: auto; }
     .step-text, .step-view { grid-column: 1; }
     .step-top { grid-template-columns: auto minmax(0, 1fr) auto; }
-    .step-top .button { display: none; }
+    .step-top .step-buttons .button { display: none; }
     .step-map { display: flex; flex-direction: column; }
     .step-map > * { flex: none; }
     .step-map .choice { order: 1; margin: 0; }
