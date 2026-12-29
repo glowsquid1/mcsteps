@@ -273,6 +273,15 @@ input.switch:disabled { opacity: 0.45; cursor: default; }
 .is-full { position: fixed; inset: 0; z-index: 4; width: 100%; max-width: none; height: 100%; margin: 0; padding: 0.75rem; border: 0; background: var(--sheet); display: flex; flex-direction: column; overflow: auto; }
 .is-full .view { flex: 1 0 45%; height: auto; min-height: 0; }
 .is-full .full-only { display: inline; }
+.film { margin-top: 0.75rem; }
+.is-full .film { grid-column: 1 / -1; margin: 0; }
+.film .view-buttons { align-items: center; margin: 0; }
+.film .full-only { margin: 0.5rem 0 0; }
+.play { min-width: 11rem; }
+.speeds { display: flex; gap: 0.5rem; }
+.is-full.is-clean { padding: 0; border: 0; }
+.is-full.is-clean .view-controls { display: none; }
+.is-full.is-clean .view { border: 0; outline: none; }
 .is-full .view-controls { max-width: none; flex: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: end; margin-top: 0.5rem; }
 body:has(.is-full) { overflow: hidden; }
 .slider output { color: var(--quiet); }

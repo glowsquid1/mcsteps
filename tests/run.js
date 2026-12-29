@@ -619,6 +619,16 @@ function checkTrips(structure, { steps }, { build, fill }, room) {
     assert.ok(fill.length === 0 || wanted.size > 0);
 }
 
+test("the timelapse adds every block, in the order of the steps", async () => {
+    const { structure, plan } = await all({ size: [4, 3, 2], blocks: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`${i % 4},${Math.floor(i / 8)},${Math.floor(i / 4) % 2}`, ["stone"]])) });
+    const { blocks, ends, last, total } = App.momentsOf(plan);
+    assert.deepEqual([total, last, ends.at(-1)], [24, 24, 24]);
+    for (let cell = 0; cell < structure.volume; cell++) {
+        const step = plan.stepOf[cell];
+        assert.ok(blocks[cell] > ends[step - 1] && blocks[cell] <= ends[step], `cell ${cell} comes at the wrong moment`);
+    }
+});
+
 test("the page asks for the newest files (if not: node tools/stamp.js)", () => {
     const html = fs.readFileSync(PAGE, "utf8").replace(/\r\n/g, "\n");
     assert.ok(stamped(html) === html, "a file changed after the last stamp");
@@ -627,7 +637,7 @@ test("the page asks for the newest files (if not: node tools/stamp.js)", () => {
 (async () => {
     App = await loadApp();
     App.make = App.make ?? (() => {});
-    for (const name of ["map", "build", "guide-page"])
+    for (const name of ["map", "build", "guide-page", "timelapse"])
         vm.runInThisContext(fs.readFileSync(path.join(__dirname, `../js/${name}.js`), "utf8"), { filename: `${name}.js` });
     for (const name of process.argv.slice(2))
         test(`every block, support and item adds up in ${path.basename(name)}`, () => checkFile(name));

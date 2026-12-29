@@ -4,6 +4,12 @@
     const { make } = App;
     const LEFT = -45;
     const LINE_WIDTH = 1.5;
+    // How many times longer than normal the timelapse takes.
+    const SPEEDS = [["Slow", 2], ["Normal", 1], ["Fast", 0.5]];
+    // How long the finished build stays on a clean screen before the buttons come back.
+    const END_WAIT = 4000;
+    // Pressing and letting go within this many pixels is a click, not a drag.
+    const CLICK_SLACK = 5;
     const TIP_WAIT = 300, TIP_GAP = 8;
     const LINES_TIP = "Draws lines around the blocks of this step, so they're easy to spot.";
 
@@ -30,6 +36,8 @@
     // Whether there are lines around the blocks of a step, in the 3D pictures and on the map.
     const viewLines = rememberedChoice("lines-3d");
     const mapLines = rememberedChoice("lines-map");
+
+    const spin = rememberedChoice("spin");
 
     // Whether everything but the blocks of a step fades.
     const seeThrough = rememberedChoice("see-through");
@@ -158,6 +166,71 @@
         return button;
     }
 
+    // The buttons that play the build. In full screen every button hides while it plays, so it looks clean in a video.
+    function filmControls(film, viewer, page) {
+        const { canvas } = viewer;
+        let isSpinning = false;
+        let pressedAt;
+        let timer;
+        const button = make("button", { type: "button", className: "button main play", onclick: () => toggle() });
+        const speeds = SPEEDS.map(([name, slowness]) => make("button", { type: "button", className: "button small", onclick: () => { film.slowness = slowness; show(); } }, name));
+        const hideButtons = (isHidden) => {
+            clearTimeout(timer);
+            page().classList.toggle("is-clean", isHidden);
+        };
+        const show = () => {
+            button.textContent = film.isPlaying ? film.isReady ? "Pause" : "Getting ready..." : film.isOpen && !film.isFinished ? "Play on" : film.isOpen ? "Play again" : "Play timelapse";
+            speeds.forEach((speed, i) => speed.setAttribute("aria-pressed", String(SPEEDS[i][1] === film.slowness)));
+        };
+        const toggle = () => {
+            if (film.isPlaying) {
+                film.pause();
+                hideButtons(false);
+                return;
+            }
+            if (!film.isOpen || film.isFinished) {
+                isSpinning = true;
+                App.countEvent?.("Played the timelapse");
+            }
+            hideButtons(true);
+            if (page().classList.contains("is-full"))
+                canvas.focus({ preventScroll: true });
+            film.play();
+        };
+        const changed = (share) => {
+            if (share && isSpinning && spin.isOn)
+                viewer.camera.turn = (viewer.camera.turn + share * 360) % 360;
+            if (share && film.isFinished)
+                timer = setTimeout(() => hideButtons(false), END_WAIT);
+            show();
+        };
+        // A click on the picture is like the button, and dragging it takes over from the spin.
+        canvas.addEventListener("pointerdown", (event) => { pressedAt = viewer.pointers.size === 1 && event.button === 0 ? [event.clientX, event.clientY] : undefined; });
+        canvas.addEventListener("pointermove", (event) => {
+            if (pressedAt && Math.hypot(event.clientX - pressedAt[0], event.clientY - pressedAt[1]) > CLICK_SLACK) {
+                pressedAt = undefined;
+                isSpinning = false;
+            }
+        });
+        canvas.addEventListener("pointerup", () => {
+            if (pressedAt && film.isOpen)
+                click();
+            pressedAt = undefined;
+        });
+        canvas.addEventListener("keydown", (event) => {
+            if (event.key === " " && film.isOpen) {
+                event.preventDefault();
+                click();
+            }
+        });
+        const click = () => (page().classList.contains("is-clean") && film.isFinished ? hideButtons(false) : toggle());
+        const spinSwitch = choiceSwitch(spin, "Spin slowly", () => { isSpinning = spin.isOn; }, "Turns the build around while it plays. It stops when you drag the picture yourself.");
+        show();
+        const element = make("div", { className: "film" }, make("div", { className: "view-buttons" }, button, make("div", { className: "speeds", role: "group", "aria-label": "Speed of the timelapse" }, speeds), spinSwitch.element),
+            make("p", { className: "quiet full-only" }, "The buttons hide while it plays. Click the picture to pause and get them back."));
+        return { element, changed, leave: () => { film.leave(); hideButtons(false); show(); } };
+    }
+
     const middleOf = ([low, high]) => low.map((value, axis) => (value + high[axis]) / 2);
 
     class ViewPage {
@@ -191,6 +264,11 @@
                     return y <= highest && (isAlone() ? isCut() ? y === highest && build.isPlaced(cell, shown) : steps[shown - 1].cells.includes(cell) : build.isPlaced(cell, shown));
                 },
                 paint: (renderer, view, { width, height, ratio }) => {
+                    if (film.isOpen) {
+                        renderer.begin(width, height, [0, 0, 0, 0]);
+                        film.draw(view, { high: highest, isCut: isCut() });
+                        return;
+                    }
                     if (!isAlone())
                         rest.draw(this.viewer, view, { width, height });
                     else {
@@ -205,10 +283,28 @@
                 }
             });
             this.viewer.reach = build.reach;
+            const film = this.film = new App.Timelapse(build, (share) => {
+                filmButtons.changed(share);
+                if (film.isReady && film.step !== shown) {
+                    shown = film.step;
+                    buildSlider.querySelector("input").value = shown;
+                }
+                update();
+            });
+            const filmButtons = filmControls(film, this.viewer, () => page);
             const stepText = make("output", {});
             const layerText = make("output", {});
             const layerOf = (cell) => build.structure.position(cell)[1];
             const update = async () => {
+                if (film.isOpen) {
+                    const text = film.isFinished ? "finished" : `step ${shown}: ${App.stepTitle(steps[shown - 1]).toLowerCase()}`;
+                    if (stepText.textContent !== text)
+                        stepText.textContent = text;
+                    layerText.textContent = isCut() ? `up to ${build.layerText(highest).toLowerCase()}` : "all layers";
+                    [choice, lineChoice, restChoice].forEach((one) => one.allow(false, "not in the timelapse"));
+                    this.viewer.redraw();
+                    return;
+                }
                 const isStepAlone = isAlone() && !isCut();
                 stepText.textContent = shown === steps.length ? "finished" : `${isStepAlone ? "only" : "after"} step ${shown}: ${App.stepTitle(steps[shown - 1]).toLowerCase()}`;
                 layerText.textContent = isCut() ? `${isAlone() ? "only" : "up to"} ${build.layerText(highest).toLowerCase()}` : "all layers";
@@ -227,16 +323,19 @@
             const choice = previousSwitch(() => update(), "this step or layer");
             const lineChoice = linesSwitch(viewLines, () => this.viewer.redraw(), LINES_TIP);
             const restChoice = seeThroughSwitch(() => update());
-            update();
             const slider = (label, max, value, output, onInput) => make("label", { className: "slider" }, make("span", {}, label, " ", output), make("input", { type: "range", min: 1, max, value, oninput: (event) => { onInput(Number(event.target.value)); update(); } }));
-            return make("div", { className: "page view-page" }, canvas,
-                make("div", { className: "view-controls" }, make("div", { className: "choices" }, choice.element, lineChoice.element, restChoice.element), viewButtons(this.viewer),
-                    slider("Build", Math.max(1, steps.length), steps.length, stepText, (value) => { shown = value; }),
+            const buildSlider = slider("Build", Math.max(1, steps.length), steps.length, stepText, (value) => { filmButtons.leave(); shown = value; });
+            update();
+            const page = make("div", { className: "page view-page" }, canvas,
+                make("div", { className: "view-controls" }, steps.length > 0 && filmButtons.element, make("div", { className: "choices" }, choice.element, lineChoice.element, restChoice.element), viewButtons(this.viewer),
+                    buildSlider,
                     slider("Cut off at", build.structure.height, build.structure.height, layerText, (value) => { highest = value - 1; }),
                     make("p", { className: "quiet" }, "Drag to turn, scroll or pinch to zoom, hold Shift or use the right mouse button to move. When you pick a step, you can show lines around its blocks.")));
+            return page;
         }
 
         hide() {
+            this.film?.close();
             this.viewer?.close();
         }
     }
