@@ -78,7 +78,9 @@
             const secondHalves = new Set(step.cells.map((cell) => App.secondHalfOf(build.structure, cell)).filter((cell) => own.has(cell)));
             this.layers = [...new Set(this.cells.filter((cell) => !secondHalves.has(cell)).map((cell) => build.structure.position(cell)[1]))].sort((a, b) => a - b);
             this.y = this.layers[0] ?? 0;
+            this.groups = step.kind === "fill" || step.things ? [] : this.groupParts(step);
             this.numbers = this.numbersOf(step);
+            this.showNumbers();
             this.viewer?.close();
             const contents = this.contents(step);
             const trip = this.trip(step);
@@ -96,7 +98,24 @@
             const { structure } = this.build;
             if (step.kind === "fill")
                 return new Map(step.containers.map(({ cells, position }, i) => [cells[0] ?? structure.index(...position), i + 1]));
-            return step.things && new Map(this.cells.map((cell, i) => [cell, i + 1]));
+            if (step.things)
+                return new Map(this.cells.map((cell, i) => [cell, i + 1]));
+            // With only one kind of block there's nothing to tell apart.
+            if (this.groups.length < 2)
+                return undefined;
+            const inList = new Map(this.groups.map(({ item }, i) => [item.key, i + 1]));
+            const numbers = new Map();
+            for (const cell of step.cells) {
+                const [part] = App.itemsForBlock(structure, cell);
+                const second = App.secondHalfOf(structure, cell);
+                if (part)
+                    [cell, second].filter((half) => half >= 0).forEach((half) => numbers.set(half, inList.get(part.item.key)));
+            }
+            return numbers;
+        }
+
+        showNumbers() {
+            this.content.classList.toggle("no-numbers", !App.mapNumbers.isOn);
         }
 
         // Scrolls the map to what's new, or to some of it, when it doesn't fit.
@@ -190,7 +209,11 @@
                 describe();
                 this.drawMap();
             });
-            return make("figure", { className: "step-map" }, make("figcaption", {}, make("strong", {}, t("From above:")), caption), lines.element, layers, this.mapBox, this.under, this.legend(step));
+            const numbers = this.numbers && App.numbersSwitch(() => {
+                this.showNumbers();
+                this.drawMap();
+            });
+            return make("figure", { className: "step-map" }, make("figcaption", {}, make("strong", {}, t("From above:")), caption), make("div", { className: "choices" }, lines.element, numbers?.element), layers, this.mapBox, this.under, this.legend(step));
         }
 
         picture3d(step) {
@@ -244,7 +267,7 @@
         legend(step) {
             const { structure, plan } = this.build;
             if (step.kind === "fill" || step.things)
-                return make("p", { className: "legend" }, t("The numbers are the same as in the list."));
+                return make("p", { className: "legend number-note" }, t("The numbers are the same as in the list."));
             if (step.kind === "water" || step.kind === "lava")
                 return make("p", { className: "legend" }, t(LEGEND.drop));
             const used = new Set();
@@ -260,14 +283,15 @@
                 if (mark && block.id !== "lever")
                     used.add({ C: "mode", S: "mode", T: "half", eye: arrow === 0 ? "back" : "face" }[mark] ?? (block.id === "noteblock" ? "note" : "delay"));
             }
-            return used.size > 0 && make("ul", { className: "legend" }, [...used].map((name) => make("li", {}, t(LEGEND[name]))));
+            const note = this.numbers && make("li", { className: "number-note" }, t("The numbers are the same as in the list."));
+            return (note || used.size > 0) && make("ul", { className: "legend" }, note, [...used].map((name) => make("li", {}, t(LEGEND[name]))));
         }
 
         drawMap() {
             if (!this.mapBox?.isConnected)
                 return;
             this.size = App.cellSize(this.build.structure, this.mapBox.clientWidth);
-            this.map.draw(this.mapCanvas, { step: this.step.number, y: this.y, cells: this.cells, size: this.size, picked: this.picked, numbers: this.numbers, hasLines: App.mapLines.isOn });
+            this.map.draw(this.mapCanvas, { step: this.step.number, y: this.y, cells: this.cells, size: this.size, picked: this.picked, numbers: App.mapNumbers.isOn ? this.numbers : undefined, hasLines: App.mapLines.isOn });
         }
 
         pointAt(event) {
@@ -450,8 +474,8 @@
                 return this.fillList(step);
             if (step.things)
                 return this.thingList(step);
-            return make("section", {}, make("h3", {}, step.kind === "levers" ? t("These go on") : t("You need")), make("ul", { className: "parts" }, this.groupParts(step).map(({ item, count: amount, ways }) =>
-                make("li", {}, this.build.icons.of(item), make("div", {}, make("p", {}, make("strong", {}, `${count(amount)} × `), App.itemText(item)), this.wayList(ways)))))
+            return make("section", {}, make("h3", {}, step.kind === "levers" ? t("These go on") : t("You need")), make("ul", { className: "parts" }, this.groups.map(({ item, count: amount, ways }, i) =>
+                make("li", {}, this.numbers && make("span", { className: "number" }, String(i + 1)), this.build.icons.of(item), make("div", {}, make("p", {}, make("strong", {}, `${count(amount)} × `), App.itemText(item)), this.wayList(ways)))))
             , step.cells.length > 0 && make("p", { className: "quiet" }, t("Pick a line to see those blocks on the map.")));
         }
 

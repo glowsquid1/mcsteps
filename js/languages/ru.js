@@ -372,6 +372,7 @@ App.addLanguage("ru", { texts: {
     "Shows everything you built before. Turn it off to see only this step.": "Показывает всё, что вы построили раньше. Выключите, чтобы видеть только этот шаг.",
     "Show previous layers": "Показать предыдущие слои",
     "Show lines around the blocks": "Показать линии вокруг блоков",
+    "Show the numbers": "Показывать номера",
     "See through the other blocks": "Видеть сквозь другие блоки",
     "Fades everything except the blocks of this step, so you can see where they go.": "Делает прозрачным всё, кроме блоков этого шага, чтобы было видно, куда они ставятся.",
     "Turn left": "Повернуть влево",

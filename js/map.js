@@ -10,6 +10,8 @@
         [NORTH]: [0.5, 0.67, 0.5, 0.5, 0.2], [SOUTH]: [0.5, 0.33, 0.5, 0.5, 0.8], [WEST]: [0.5, 0.36, 0.74, 0.34, 0.8], [EAST]: [0.5, 0.36, 0.74, 0.66, 0.8],
         [UP]: [0.5, 0.36, 0.74, 0.5, 0.8], [DOWN]: [0.5, 0.36, 0.74, 0.5, 0.8]
     };
+    // The corner that the word "face" leaves free: 0 is left or top, 1 is right or bottom. Everything else uses the top left.
+    const LIST_NUMBER = { [NORTH]: [0, 1], [WEST]: [1, 1], [EAST]: [0, 1] };
     // Arrows are see-through, so the block under them stays recognizable.
     const ARROW_STRENGTH = { edge: 0.75, line: 0.45 };
 
@@ -26,7 +28,7 @@
             Object.assign(this, { build, renderer, colors });
         }
 
-        // cells: what's new in this step. picked: the ones to point out. numbers: a number per cell, for containers.
+        // cells: what's new in this step. picked: the ones to point out. numbers: the number in the list, per cell.
         draw(canvas, { step, y, cells, size, picked, numbers, isDone, hasLines = true }) {
             const { structure } = this.build;
             const ratio = globalThis.devicePixelRatio || 1;
@@ -152,10 +154,13 @@
             const [left, top] = this.corner(cell, size);
             const middle = [left + size / 2, top + size / 2];
             const kind = plan.steps[stepNumber - 1].kind;
-            if (number !== undefined) {
+            const isSpot = kind === "fill" || plan.steps[stepNumber - 1].things !== undefined;
+            if (isSpot && number !== undefined)
                 this.label(context, String(number), ...middle, Math.max(9, size * 0.42), this.colors.accent, this.colors.onAccent);
+            if (number !== undefined && !isSpot)
+                this.drawListNumber(context, cell, number, left, top, size);
+            if (isSpot && (number !== undefined || kind !== "fill"))
                 return;
-            }
             if (kind === "water" || kind === "lava") {
                 this.drop(context, ...middle, size, kind === "water" ? this.colors.water : this.colors.accent);
                 return;
@@ -173,6 +178,17 @@
                 this.drawJoint(context, cell, size);
             if (text)
                 this.label(context, text, left + size * 0.5, top + size * (arrow >= 0 ? 0.8 : 0.5), Math.max(8, size * 0.27), this.colors.ink, this.colors.onInk);
+        }
+
+        // Small and in a corner, so the block, its arrow and its words stay easy to see.
+        drawListNumber(context, cell, number, left, top, size) {
+            const { structure } = this.build;
+            const block = structure.blockAt(cell);
+            const [x, y] = block.id === "observer" && LIST_NUMBER[App.describe(block, structure.data.get(cell)).arrow] || [0, 0];
+            const height = Math.max(8, size * 0.29);
+            context.font = `600 ${height}px Bahnschrift, 'Segoe UI', system-ui, sans-serif`;
+            const [width, tall] = [context.measureText(String(number)).width + height * 0.5, height * 1.24];
+            this.label(context, String(number), left + width / 2 + x * (size - width), top + tall / 2 + y * (size - tall), height, this.colors.accent, this.colors.onAccent);
         }
 
         // The word "face" is on the side with the face, and the arrow points to it. When the face looks down, the map shows the back.

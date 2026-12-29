@@ -372,6 +372,7 @@ App.addLanguage("es", { texts: {
     "Shows everything you built before. Turn it off to see only this step.": "Muestra todo lo que construiste antes. Desactívalo para ver solo este paso.",
     "Show previous layers": "Mostrar capas anteriores",
     "Show lines around the blocks": "Mostrar líneas alrededor de los bloques",
+    "Show the numbers": "Mostrar los números",
     "See through the other blocks": "Ver a través de los otros bloques",
     "Fades everything except the blocks of this step, so you can see where they go.": "Hace transparente todo menos los bloques de este paso, para que veas dónde van.",
     "Turn left": "Girar a la izquierda",

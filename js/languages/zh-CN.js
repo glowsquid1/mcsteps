@@ -372,6 +372,7 @@ App.addLanguage("zh-CN", { texts: {
     "Shows everything you built before. Turn it off to see only this step.": "显示之前建好的所有东西。关掉就只看这一步。",
     "Show previous layers": "显示前面的层",
     "Show lines around the blocks": "给方块画上线条",
+    "Show the numbers": "显示编号",
     "See through the other blocks": "透视其他方块",
     "Fades everything except the blocks of this step, so you can see where they go.": "把这一步以外的方块都变淡，让你看清它们放在哪里。",
     "Turn left": "向左转",

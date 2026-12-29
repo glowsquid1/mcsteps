@@ -372,6 +372,7 @@ App.addLanguage("ja", { texts: {
     "Shows everything you built before. Turn it off to see only this step.": "前に建てたものをすべて表示します。オフにすると、この手順だけになります。",
     "Show previous layers": "前の段を表示",
     "Show lines around the blocks": "ブロックを線で囲む",
+    "Show the numbers": "番号を表示",
     "See through the other blocks": "ほかのブロックを透かす",
     "Fades everything except the blocks of this step, so you can see where they go.": "この手順のブロック以外をうすくして、置く場所を見えるようにします。",
     "Turn left": "左に回す",

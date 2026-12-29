@@ -36,6 +36,8 @@
     // Whether there are lines around the blocks of a step, in the 3D pictures and on the map.
     const viewLines = rememberedChoice("lines-3d");
     const mapLines = rememberedChoice("lines-map");
+    // Whether the blocks on the map have the number they have in the list.
+    const mapNumbers = rememberedChoice("numbers-map");
 
     const spin = rememberedChoice("spin");
 
@@ -107,6 +109,8 @@
 
     const previousSwitch = (onChange, tip = t("Shows everything you built before. Turn it off to see only this step.")) => choiceSwitch(previous, t("Show previous layers"), onChange, tip);
     const linesSwitch = (choice, onChange, tip) => choiceSwitch(choice, t("Show lines around the blocks"), onChange, tip && t(tip));
+
+    const numbersSwitch = (onChange) => choiceSwitch(mapNumbers, t("Show the numbers"), onChange, t("The numbers are the same as in the list."));
 
     const seeThroughSwitch = (onChange) => choiceSwitch(seeThrough, t("See through the other blocks"), onChange, t("Fades everything except the blocks of this step, so you can see where they go."));
 
@@ -346,5 +350,5 @@
         }
     }
 
-    Object.assign(App, { ViewPage, viewButtons, middleOf, previous, viewLines, mapLines, seeThrough, previousSwitch, linesSwitch, seeThroughSwitch, LINE_WIDTH, LINES_TIP });
+    Object.assign(App, { ViewPage, viewButtons, middleOf, previous, viewLines, mapLines, mapNumbers, seeThrough, previousSwitch, linesSwitch, numbersSwitch, seeThroughSwitch, LINE_WIDTH, LINES_TIP });
 })();
