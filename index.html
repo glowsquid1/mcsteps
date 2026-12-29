@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-version="9bfa8c25" lang="en">
+<html data-version="49c3ed41" lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,7 +9,7 @@
     <link rel="icon" href="icon.png?v=b1e620f0" type="image/png" sizes="192x192">
     <link rel="apple-touch-icon" href="apple-touch-icon.png?v=003a4492">
     <script src="js/newest.js?v=f83ac1a2"></script>
-    <link rel="stylesheet" href="css/site.css?v=d8b4b86f">
+    <link rel="stylesheet" href="css/site.css?v=b4c14a58">
 </head>
 <body>
     <header class="top">
@@ -20,12 +20,20 @@
             <button type="button" class="button" id="theme">Dark</button>
         </div>
     </header>
+    <section class="visits" id="visits-question" tabindex="-1" aria-label="Cookies" hidden>
+        <p>Can Google Analytics count your visit? It uses cookies. Your file and its name are never sent.</p>
+        <div class="visits-buttons">
+            <button type="button" class="button" id="visits-yes">Yes, that's fine</button>
+            <button type="button" class="button" id="visits-no">No thanks</button>
+        </div>
+    </section>
     <main id="page"><p class="working">Starting...</p></main>
     <input type="file" id="picker" accept=".mcstructure" class="hidden-input" tabindex="-1" aria-hidden="true">
     <input type="file" id="backup-picker" accept=".json,application/json" class="hidden-input" tabindex="-1" aria-hidden="true">
     <footer class="credits">
         <p>Made by <a href="https://github.com/glowsquid1" rel="noreferrer">glowsquid1</a>.</p>
-        <p>Your file stays on this device. It is never uploaded. Visits are counted with <a href="https://www.goatcounter.com" rel="noreferrer">GoatCounter</a>, without cookies.</p>
+        <p>Your file stays on this device. It is never uploaded.</p>
+        <p id="visits-info" hidden>If you say yes, Google Analytics counts your visit with cookies: which site you came from, your country, your device and how you use the page. <a href="https://policies.google.com/technologies/partner-sites" rel="noreferrer">How Google uses this</a>. <button type="button" class="link" id="visits-change">Change my cookie choice</button></p>
         <p class="small-print">Block shapes come from <a href="https://github.com/ForestOfLight/Construct" rel="noreferrer">Construct by ForestOfLight</a> (MIT license). The Minecraft pictures, names and fonts belong to Mojang.</p>
         <p class="small-print">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
     </footer>
@@ -61,7 +69,6 @@
     <script src="js/guide-page.js?v=f6c60ae5"></script>
     <script src="js/view-page.js?v=3ded1001"></script>
     <script src="js/main.js?v=b00abd27"></script>
-    <!-- Counts visits. The fixed title keeps the name of an opened build out of it. It doesn't count when the page is opened from a folder. -->
-    <script data-goatcounter="https://glowsquid1.goatcounter.com/count" data-goatcounter-settings='{"title": "MC Steps"}' async src="https://gc.zgo.at/count.js"></script>
+    <script src="js/visits.js?v=942c2968"></script>
 </body>
 </html>
