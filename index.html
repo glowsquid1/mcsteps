@@ -24,7 +24,7 @@
     <input type="file" id="backup-picker" accept=".json,application/json" class="hidden-input" tabindex="-1" aria-hidden="true">
     <footer class="credits">
         <p>Made by <a href="https://github.com/glowsquid1" rel="noreferrer">glowsquid1</a>.</p>
-        <p>Your file stays on this device. Nothing is uploaded.</p>
+        <p>Your file stays on this device. It is never uploaded. Visits are counted with <a href="https://www.goatcounter.com" rel="noreferrer">GoatCounter</a>, without cookies.</p>
         <p class="small-print">Block shapes come from <a href="https://github.com/ForestOfLight/Construct" rel="noreferrer">Construct by ForestOfLight</a> (MIT license). The Minecraft pictures, names and fonts belong to Mojang.</p>
         <p class="small-print">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
     </footer>
@@ -60,5 +60,7 @@
     <script src="js/guide-page.js"></script>
     <script src="js/view-page.js"></script>
     <script src="js/main.js"></script>
+    <!-- Counts visits. The fixed title keeps the name of an opened build out of it. It doesn't count when the page is opened from a folder. -->
+    <script data-goatcounter="https://glowsquid1.goatcounter.com/count" data-goatcounter-settings='{"title": "MC Steps"}' async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

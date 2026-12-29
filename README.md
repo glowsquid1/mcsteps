@@ -4,7 +4,7 @@ Opens a Minecraft Bedrock `.mcstructure` file and shows three things: every item
 
 ## Open it
 
-Go to [mcsteps.com](https://mcsteps.com), or download this project and double-click `index.html`. Then drop your file on the page. Nothing has to be installed, and your file stays on your computer.
+Go to [mcsteps.com](https://mcsteps.com), or download this project and double-click `index.html`. Then drop your file on the page. Nothing has to be installed, and your file stays on your computer. mcsteps.com counts visits with [GoatCounter](https://www.goatcounter.com), without cookies and without anything about your file.
 
 What you tick off is remembered per file, in the browser you use. The last five builds are kept there too, so you can go on with one click. "Save or move my progress" makes a backup file, for safety or for another device.
 
