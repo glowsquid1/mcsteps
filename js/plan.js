@@ -773,7 +773,11 @@
             if (isBesideLatePart)
                 planner.needsTemporary.delete(cell);
         }
-        return { steps, planner, ...times, glowsFrom: planner.findPower(steps).power.glowTimes(steps.length) };
+        const { power } = planner.findPower(steps);
+        const glowsFrom = power.glowTimes(steps.length);
+        const pushesFrom = App.extendPistons(structure, times.stepOf, power, steps.length);
+        // glowsFrom: when each part gets the look it has in the finished build, so pistons are in there too.
+        return { steps, planner, ...times, glowsFrom: new Map([...glowsFrom, ...pushesFrom]), pushesFrom };
     }
 
     Object.assign(App, { makePlan, Breather });

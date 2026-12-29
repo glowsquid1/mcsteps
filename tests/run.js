@@ -544,6 +544,22 @@ test("signs say what to write on which line, and need glow ink, dye and honeycom
     assert.ok(front > 0.5 && back < 0.5);
 });
 
+test("a trapdoor shows the side it stands against when it's open", () => {
+    // direction 0 to 3, and where the open trapdoor's shape stands: along which axis (0 west to east, 2 north to south) and at which end.
+    const sides = [["west", 4, 0, 0], ["east", 5, 0, 1], ["north", 2, 2, 0], ["south", 3, 2, 1]];
+    const { shapes } = App.game;
+    sides.forEach(([name, side, axis, end], direction) => {
+        const describe = (isOpen, isHigh) => App.describe({ id: "trapdoor", states: { direction, open_bit: isOpen, upside_down_bit: isHigh } });
+        const open = { id: "trapdoor", states: { direction, open_bit: 1, upside_down_bit: 0 } };
+        const spots = shapes.facesOf(open).map((face) => App.quadOf(shapes.faces, face)).flatMap(({ start, right, up }) => [start[axis], start[axis] + right[axis] + up[axis]]);
+        assert.ok(spots.every((spot) => Math.abs(spot - end) < 0.2), name);
+        assert.deepEqual([describe(0, 0).arrow, describe(1, 0).arrow], [side, side]);
+        assert.deepEqual(describe(0, 0).text, ["closed, at the bottom", `opens up, against the ${name} side`]);
+        assert.deepEqual(describe(0, 1).text, ["closed, at the top", `opens down, against the ${name} side`]);
+        assert.deepEqual([describe(0, 0).mark, describe(0, 1).mark], ["", "T"]);
+    });
+});
+
 test("two observers that look at each other are a clock that gives power", async () => {
     // From the west: a torch on a stone, a repeater that powers that stone, and a stone behind two observers.
     const build = (delay, second = "west") => {
@@ -580,6 +596,52 @@ test("a piston next to a torch that stays off goes in once that torch is dark", 
     // Here a rail lies on the piston, so the piston can't wait for the torch.
     const needed = await all({ size: [4, 5, 1], blocks: { ...blocks, "2,3,0": ["piston", { facing_direction: 0 }], "2,4,0": ["rail", { rail_direction: 0 }] } });
     assert.ok(needed.stepAt(2, 3, 0) > 0 && needed.stepAt(2, 3, 0) < needed.stepAt(2, 4, 0));
+});
+
+test("pistons push out in the step that gives them power", async () => {
+    const PUSHES_EAST = { facing_direction: 4 };
+    const floor = Object.fromEntries([0, 1, 2, 3].map((x) => [`${x},0,0`, ["stone"]]));
+    const build = async (front, data, power = "redstone_block") => {
+        const made = await all({ size: [4, 2, 1], blocks: { ...floor, "0,1,0": power, "1,1,0": ["piston", PUSHES_EAST, data], "2,1,0": front } });
+        const cell = made.structure.index(1, 1, 0);
+        return { ...made, cell, push: made.plan.pushesFrom.get(cell), isOut: Boolean(made.structure.blockAt(cell).states.is_out) };
+    };
+    const saved = await build(["piston_arm_collision", PUSHES_EAST]);
+    assert.deepEqual(saved.push, { from: Math.max(saved.stepAt(0, 1, 0), saved.stepAt(1, 1, 0)), isKnown: true });
+    assert.equal(saved.isOut, true);
+    assert.equal(App.pistonOfHead(saved.structure, saved.structure.index(2, 1, 0)), saved.cell);
+    // The head isn't something to place or to bring.
+    assert.equal(saved.plan.stepOf[saved.structure.index(2, 1, 0)], -1);
+    // Without a word about it in the file, power and an empty spot are enough. A block in the way, or no power, keeps it in.
+    assert.equal((await build("air")).isOut, true);
+    assert.equal((await build("obsidian")).isOut, false);
+    assert.equal((await build("air", undefined, "stone")).isOut, false);
+    // The file says that it isn't out and doesn't want to be, so the file wins.
+    assert.equal((await build("air", { State: byte(0), NewState: byte(0) })).isOut, false);
+    // Out in the file, but nothing in the build gives it power: it comes out at the very end.
+    const unknown = await build(["piston_arm_collision", PUSHES_EAST], undefined, "stone");
+    assert.deepEqual(unknown.push, { from: unknown.plan.steps.length, isKnown: false });
+});
+
+test("a piston that's out is a shorter block, with a head that joins it", () => {
+    const { shapes } = App.game;
+    const cornersOf = (block) => shapes.facesOf(block).map((face) => App.quadOf(shapes.faces, face)).flatMap(({ start, right, up }) => [start, start.map((value, i) => value + right[i] + up[i])]);
+    for (const id of ["piston", "sticky_piston"]) {
+        for (let facing = 0; facing < 6; facing++) {
+            const block = { id, states: { facing_direction: facing, is_out: 1 } };
+            const side = App.pushSide(block);
+            const [axis, isAhead] = [[1, 1, 2, 2, 0, 0][side], side % 2 === 1];
+            // How far something reaches in the direction of the push, from the back of the piston.
+            const reach = (corners) => corners.map((corner) => (isAhead ? corner[axis] : 1 - corner[axis]));
+            const body = reach(cornersOf(block));
+            assert.ok(Math.abs(Math.max(...body) - 0.75) < 1e-6 && Math.abs(Math.min(...body)) < 1e-6, `${id} ${facing}`);
+            const head = reach(cornersOf(App.headOf(block)));
+            assert.ok(Math.abs(Math.max(...head) - 1) < 1e-6 && Math.abs(Math.min(...head) + 0.25) < 1e-6, `${id} ${facing}`);
+            // Only its back still hides the block behind it.
+            assert.equal(shapes.sidesOf(block).opaque, 1 << (side ^ 1));
+            assert.equal(shapes.sidesOf(App.withoutPower(block)).opaque, 63);
+        }
+    }
 });
 
 test("a sticky piston looks sticky from every side, and a normal one stays as it is", () => {

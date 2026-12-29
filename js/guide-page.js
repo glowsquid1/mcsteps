@@ -23,7 +23,7 @@
     const LEGEND = {
         arrow: later("Arrow: where the front, the pour, the push or the signal goes"), ring: later("Dot in a ring: points up. Cross in a ring: points down"),
         delay: later("1 to 4: repeater delay"), mode: later("C: comparator in compare mode. S: subtract mode"), face: later("face: the side of the observer that looks"), back: later("back: the side of the observer with the red dot. Its face looks down"),
-        sticky: later("Green edge: sticky piston"),
+        sticky: later("Green edge: sticky piston"), opens: later("Arrow on a trapdoor: the side it stands against when it's open"),
         temporary: later("!: nothing to place it against yet, use a temporary block"), drop: later("Drop: one bucket"), note: later("Number: how often to use the note block"), half: later("T: top half"), joint: later("Bar between two chests: one double chest")
     };
 
@@ -276,7 +276,7 @@
                 const block = structure.blockAt(cell);
                 const { arrow, mark } = App.describe(block, structure.data.get(cell));
                 if (arrow >= 0)
-                    used.add(arrow > 1 ? "arrow" : "ring");
+                    used.add(/trapdoor$/.test(block.id) ? "opens" : arrow > 1 ? "arrow" : "ring");
                 if (block.id === "sticky_piston")
                     used.add("sticky");
                 if (plan.planner.needsTemporary.has(cell))
@@ -303,7 +303,20 @@
             const block = structure.blockAt(cell);
             const isThere = cell >= 0 && plan.stepOf[cell] >= 0 && plan.stepOf[cell] <= this.step.number;
             const place = cell >= 0 && this.build.positionText(structure.position(cell));
-            this.under.textContent = cell < 0 ? t("Point at or tap a block to see what it is.") : isThere ? `${[App.isLiquid(block.id) ? App.nameOf(block.id) : App.nameOf(App.idOfBlock(block.id)), ...this.wayText(cell, this.step), ...this.powerText(cell, this.step), ...(block.id === "redstone_wire" ? this.climbsLater(cell, this.step).map(({ side, step }) => t("goes up to the {side} in step {step}", { side: App.sideWords(side), step })) : [])].join(", ")}. ${place}${plan.waterStepOf[cell] >= 0 ? `. ${t("Holds water")}` : ""}` : [t("Nothing yet."), plan.planner.lateParts.has(cell) && t("{name} goes here in step {step}.", { name: App.nameOf(App.idOfBlock(block.id)), step: plan.stepOf[cell] }), place].filter(Boolean).join(" ");
+            const head = !isThere && cell >= 0 && this.headText(cell);
+            this.under.textContent = head ? `${head} ${place}` : cell < 0 ? t("Point at or tap a block to see what it is.") : isThere ? `${[App.isLiquid(block.id) ? App.nameOf(block.id) : App.nameOf(App.idOfBlock(block.id)), ...this.wayText(cell, this.step), ...this.powerText(cell, this.step), ...(block.id === "redstone_wire" ? this.climbsLater(cell, this.step).map(({ side, step }) => t("goes up to the {side} in step {step}", { side: App.sideWords(side), step })) : [])].join(", ")}. ${place}${plan.waterStepOf[cell] >= 0 ? `. ${t("Holds water")}` : ""}` : [t("Nothing yet."), plan.planner.lateParts.has(cell) && t("{name} goes here in step {step}.", { name: App.nameOf(App.idOfBlock(block.id)), step: plan.stepOf[cell] }), place].filter(Boolean).join(" ");
+        }
+
+        // For the spot in front of a piston: its head, or that the head will come out here.
+        headText(cell) {
+            const { structure, plan } = this.build;
+            const piston = App.pistonOfHead(structure, cell);
+            const push = plan.pushesFrom.get(piston);
+            if (!push || plan.stepOf[piston] > this.step.number)
+                return undefined;
+            if (push.from <= this.step.number)
+                return t("The head of a piston. It comes out by itself.");
+            return push.isKnown ? t("Keep this spot empty. A piston pushes out here in step {n}.", { n: push.from }) : undefined;
         }
 
         // Rails and redstone that go up to something a later step places. Until then they lie flat.
@@ -326,8 +339,11 @@
 
         // Redstone is drawn off until the step that gives it power.
         powerText(cell, { number }) {
-            const power = this.build.plan.glowsFrom.get(cell);
-            return power?.isKnown && power.from > number ? [t("off for now, gets power in step {n}", { n: power.from })] : [];
+            const { glowsFrom, pushesFrom } = this.build.plan;
+            const power = glowsFrom.get(cell);
+            if (!power?.isKnown || power.from <= number)
+                return [];
+            return [pushesFrom.has(cell) ? t("pulled in for now, pushes out in step {n}", { n: power.from }) : t("off for now, gets power in step {n}", { n: power.from })];
         }
 
         // Rails that slope up to no rail. They need a spare rail for a moment, as soon as the block to put it on is there.
@@ -342,6 +358,11 @@
                 return [{ ...slope, cell, moment, isTaken, hasBlock: plan.stepOf[slope.on] > 0 }];
             });
             return this.knownSlopes;
+        }
+
+        pistonTips({ number }) {
+            const moving = [...this.build.plan.pushesFrom.values()].filter(({ from, isKnown }) => isKnown && from === number).length;
+            return moving ? [tn(moving, "{n} piston pushes out in this step, because it gets power now.", "{n} pistons push out in this step, because they get power now.")] : [];
         }
 
         slopeTips({ number }) {
@@ -389,6 +410,12 @@
                 tips.push(...this.torchTips(step), ...this.blinkTips(step));
             if (has(/^observer$/))
                 tips.push(t("Observers go down with the face away from you and the red dot towards you."));
+            const trapdoors = step.cells.map((cell) => structure.blockAt(cell)).filter(({ id }) => /trapdoor$/.test(id));
+            if (trapdoors.length)
+                tips.push(t("Trapdoors open against the block you click to place them. So click the block on the side the arrow points to. If there's none, put any block there for a moment."));
+            if (trapdoors.some(({ states }) => states.upside_down_bit))
+                tips.push(t("For a trapdoor marked T, click the top half of that block."));
+            tips.push(...this.pistonTips(step));
             if (step.watching)
                 tips.push(t("They waited until the block in front of their face was there. Placing that block later would set them off."));
             const settingOff = App.setsOffObservers(structure, plan, step).length;

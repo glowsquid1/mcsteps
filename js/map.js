@@ -177,8 +177,9 @@
                 this.arrow(context, arrow, ...middle, size * (quiet ? 0.62 : 0.74), quiet);
             if (/chest$/.test(block.id))
                 this.drawJoint(context, cell, size);
+            // On a trapdoor the word is in the corner, so it never covers the tip of the arrow.
             if (text)
-                this.wordOn(context, text, left, top, size, 0.5, arrow >= 0 ? 0.8 : 0.5);
+                this.wordOn(context, text, left, top, size, ...(/trapdoor$/.test(block.id) ? [1, 0.18] : [0.5, arrow >= 0 ? 0.8 : 0.5]));
         }
 
         // Small and in a corner, so the block, its arrow and its words stay easy to see.

@@ -23,6 +23,7 @@
             this.cache = new Map();
             this.doubles = new Map();
             this.addMissingShapes();
+            App.addPistonsOut(this);
             this.addDoubleChests();
         }
 
@@ -87,7 +88,8 @@
             return shown;
         }
 
-        exact({ id, states }) {
+        exact({ id: name, states }) {
+            const id = states.is_out ? `${name}_out` : name;
             const shapes = this.specs[`minecraft:${id}`];
             for (let i = 0; i < (shapes?.length ?? 0); i++) {
                 const values = shapes[i].map((name) => states[name]);

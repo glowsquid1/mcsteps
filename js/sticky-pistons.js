@@ -29,7 +29,7 @@
             return made.get(face);
         };
         for (const key of Object.keys(shapes.models)) {
-            if (/:sticky_piston(_arm_collision)?\[/.test(key))
+            if (/:sticky_piston(_arm_collision|_out)?\[/.test(key))
                 shapes.models[key] = shapes.models[key].map(stickyFace);
         }
         return plain;

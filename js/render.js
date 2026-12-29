@@ -359,6 +359,10 @@
                         (shapes.looksOf(cell) ?? [{ block }]).forEach((look) => addBlock(add, cell, look.block, stepOf[cell], false, look));
                     if (waterStepOf[cell] >= 0)
                         addBlock(add, cell, water, waterStepOf[cell], true);
+                    // The head of a piston comes out in front of it.
+                    const pushedOut = block?.states.is_out && stepOf[cell] >= 0 ? Math.max(stepOf[cell], glowsFrom(cell)) : NEVER;
+                    if (pushedOut < NEVER)
+                        addBlock(add, structure.beside(cell, App.pushSide(block)), App.headOf(block), pushedOut, false);
                 };
                 if (only)
                     only.forEach(visit);
@@ -390,12 +394,12 @@
             return opaque & bit || isSame ? stepAt(next) : NEVER;
         }
 
-        // Stairs can lose a full side while the stairs next to them aren't there yet.
+        // Stairs can lose a full side while the stairs next to them aren't there yet, and a piston that's out is shorter.
         sidesInEveryLook(shapes, cell, block) {
             const sides = this.shapes.sidesOf(block);
-            if (!block.id.endsWith("_stairs"))
+            if (!block.id.endsWith("_stairs") && !block.states.is_out)
                 return sides;
-            return shapes.looksOf(cell).map((look) => this.shapes.sidesOf(look.block)).reduce((all, { covered, opaque }) => ({ covered: all.covered & covered, opaque: all.opaque & opaque }), sides);
+            return (shapes.looksOf(cell) ?? []).map((look) => this.shapes.sidesOf(look.block)).reduce((all, { covered, opaque }) => ({ covered: all.covered & covered, opaque: all.opaque & opaque }), sides);
         }
 
         begin(width, height, clear) {

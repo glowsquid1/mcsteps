@@ -120,8 +120,9 @@
             const side = [WEST, EAST, NORTH, SOUTH][states.direction ?? 0];
             const isHigh = states.upside_down_bit;
             const redstone = id === "iron_trapdoor" && states.open_bit ? [t("opened by redstone")] : [];
-            return { text: states.open_bit ? [t("open, flat against the {side} side", { side: sideName(side) }), isHigh ? t("hinge at the top") : t("hinge at the bottom"), ...redstone]
-                : [isHigh ? t("closed, at the top") : t("closed, at the bottom"), t("hinge on the {side} side", { side: sideName(side) })] };
+            const text = states.open_bit ? [t("open, flat against the {side} side", { side: sideName(side) }), isHigh ? t("hinge at the top") : t("hinge at the bottom"), ...redstone]
+                : isHigh ? [t("closed, at the top"), t("opens down, against the {side} side", { side: sideName(side) })] : [t("closed, at the bottom"), t("opens up, against the {side} side", { side: sideName(side) })];
+            return { arrow: side, mark: isHigh ? "T" : "", text };
         }],
         [/fence_gate$/, (block) => ({ text: [block.states.open_bit ? t("open") : t("closed"), /north|south/.test(block.states["minecraft:cardinal_direction"]) ? t("runs east-west") : t("runs north-south")] })],
         [/_door$/, (block) => {

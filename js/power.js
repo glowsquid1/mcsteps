@@ -46,6 +46,8 @@
     const glows = (block) => isOn(block) || LAMP.test(block.id) || /rail$/.test(block.id) && Boolean(block.states.rail_data_bit);
 
     function withoutPower({ id, states }) {
+        if (PISTON.test(id))
+            return { id, states: { ...states, is_out: undefined } };
         if (id === "redstone_wire")
             return { id, states: { ...states, redstone_signal: 0 } };
         if (/rail$/.test(id))
