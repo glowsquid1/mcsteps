@@ -386,7 +386,7 @@ main { padding-top: clamp(2.25rem, 5vw, 3rem); }
 /* Panels */
 .page, .panel, .corner form, .problem, .drop, .recent { background: none; border: 8px solid transparent; border-radius: 0; border-image: var(--panel) 4 fill / 8px; }
 .card, .question { background: none; border: 2px solid transparent; border-image: var(--raised) 1 fill / 2px; }
-.map-box, .view { border: 2px solid; border-color: #373737 #ffffff #ffffff #373737; }
+.map-box, .view { border: 1px solid #000; }
 .problem h2 { color: var(--accent); text-shadow: none; }
 .recent { margin-bottom: 1rem; padding: 0 0.5rem; }
 .recent li { padding: 0.25rem 0; }
