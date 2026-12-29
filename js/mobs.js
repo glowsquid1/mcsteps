@@ -7,6 +7,7 @@
     };
     const DYES = [0xf0f0f0, 0xf9801d, 0xc74ebd, 0x3ab3da, 0xfed83d, 0x80c71f, 0xf38baa, 0x474f52, 0x9d9d97, 0x169c9c, 0x8932b8, 0x3c44aa, 0x835432, 0x5e7c16, 0xb02e26, 0x1d1d21];
     const NO_DYE = 0xffffff;
+    App.DYES = DYES;
     let loading;
 
     // Gets the shapes ready and gives their picture. Again after a failure, like without internet.

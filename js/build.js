@@ -78,8 +78,10 @@
                 await build.getMobs(say);
             build.things = App.findThings(build.structure, build.plan.steps);
             await say(t("Making the pictures"));
+            build.signs = [];
             if (renderer) {
-                build.scene = await renderer.structureScene(build.structure, build.plan.stepOf, build.plan.waterStepOf, (cell) => build.plan.glowsFrom.get(cell)?.from ?? 0, undefined, build.things);
+                await build.getSigns();
+                build.scene = await renderer.structureScene(build.structure, build.plan.stepOf, build.plan.waterStepOf, (cell) => build.plan.glowsFrom.get(cell)?.from ?? 0, undefined, build.things.concat(build.signs));
                 if (build.scene.isCutOff)
                     build.structure.notes.push(t("This build is so big that the pictures leave out part of it. The lists and steps are complete."));
             }
@@ -151,6 +153,15 @@
             }
         }
 
+        // The words on the signs. Without them the signs stay empty.
+        async getSigns() {
+            const found = App.findSigns(this.structure, this.plan.stepOf);
+            if (found.signs.length === 0)
+                return;
+            this.renderer.addSigns(await App.drawSigns(found));
+            this.signs = found.signs;
+        }
+
         // What a step is about that isn't a block: what it puts down, or the minecarts and stands it fills.
         thingsOf(step) {
             const filled = new Set((step.containers ?? []).map(({ entity }) => entity).filter(Boolean));
@@ -192,8 +203,10 @@
             const cells = step.cells.concat(step.flow ?? []);
             const wanted = new Set(cells);
             const pick = (isWanted) => new Proxy({}, { get: (_, cell) => (isWanted(Number(cell)) ? 0 : -1) });
-            return renderer.structureScene(structure, pick((cell) => wanted.has(cell) && (!isPlacing || plan.stepOf[cell] === step.number)),
-                pick((cell) => isPlacing && wanted.has(cell) && plan.waterStepOf[cell] === step.number), (cell) => (plan.glowsFrom.get(cell)?.from > step.number ? App.NEVER : 0), cells, this.thingsOf(step).map((thing) => ({ ...thing, step: 0 })));
+            const isShown = (cell) => wanted.has(cell) && (!isPlacing || plan.stepOf[cell] === step.number);
+            const extras = this.thingsOf(step).concat(this.signs.filter(({ cell }) => isShown(cell)));
+            return renderer.structureScene(structure, pick(isShown),
+                pick((cell) => isPlacing && wanted.has(cell) && plan.waterStepOf[cell] === step.number), (cell) => (plan.glowsFrom.get(cell)?.from > step.number ? App.NEVER : 0), cells, extras.map((thing) => ({ ...thing, step: 0 })));
         }
 
         // Gets the picture of one step on its own ready. Only the last one asked for is kept.

@@ -304,10 +304,21 @@
             this.mobAtlasSize = [atlas.width, atlas.height];
         }
 
+        // The words on the signs of this build. From far away the letters are smaller than a pixel, so they get mixed instead of flickering.
+        addSigns(picture) {
+            const { gl } = this;
+            gl.deleteTexture(this.signTexture ?? null);
+            this.signTexture = this.texture(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture));
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            this.signAtlasSize = [picture.width, picture.height];
+        }
+
         // Puts minecarts, animals and the like on the graphics card: [{ shape, layer, step }]. Their own sides and the blocks in them use other pictures.
         thingScenes(things) {
             const { gl } = this;
-            return [["own", this.thingTexture, this.thingAtlasSize], ["blocks", this.atlasTexture, this.atlasSize], ["mobs", this.mobTexture, this.mobAtlasSize]].flatMap(([part, texture, size]) => {
+            return [["own", this.thingTexture, this.thingAtlasSize], ["blocks", this.atlasTexture, this.atlasSize], ["mobs", this.mobTexture, this.mobAtlasSize], ["signs", this.signTexture, this.signAtlasSize]].flatMap(([part, texture, size]) => {
                 const numbers = things.flatMap(({ shape, layer, step }) => (shape?.[part] ?? []).flatMap(({ start, right, up, rect, dye = 0xffffff }) =>
                     [...start, layer, ...right, dye, ...up, step, ...rect]));
                 if (numbers.length === 0 || !texture)

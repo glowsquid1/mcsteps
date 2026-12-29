@@ -182,12 +182,7 @@
         return { text: [], ...generalDirection(block) };
     }
 
-    function signText(data) {
-        const sides = [data?.FrontText?.Text ?? data?.Text, data?.BackText?.Text].map((text) => App.plainText(text ?? ""));
-        return sides.map((text, i) => ({ isFront: i === 0, text })).filter(({ text }) => text);
-    }
-
     const isGravity = (id) => GRAVITY.test(id);
 
-    Object.assign(App, { supportSides, roleOf, describe, signText, isGravity, sideWords: words });
+    Object.assign(App, { supportSides, roleOf, describe, isGravity, sideWords: words });
 })();

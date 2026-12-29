@@ -534,8 +534,8 @@
                 const text = this.wayText(cell, step).filter((part) => block.id !== "lever" || part !== t("switched on") && part !== t("switched off"));
                 text.push(...[App.chestNote(structure, cell)].filter(Boolean));
                 if (step.kind !== "levers")
-                    text.push(...App.signText(data).map(({ isFront, text: words }) => (isFront ? t("write on the front: \"{words}\"", { words }) : t("write on the back: \"{words}\"", { words }))));
-                App.itemsForBlock(structure, cell).forEach(({ item, count: amount }, i) => add(item, amount, i === 0 ? text.join(", ") : t("goes in: {name}", { name: App.nameOf(App.idOfBlock(block.id)) }), cell));
+                    text.push(...App.signText(data));
+                App.itemsForBlock(structure, cell).forEach(({ item, count: amount, way }, i) => add(item, amount, i === 0 ? text.join(", ") : way ?? t("goes in: {name}", { name: App.nameOf(App.idOfBlock(block.id)) }), cell));
                 structure.extras.filter((extra) => extra.cell === cell).forEach((extra) => App.itemsForBlock(structure, cell, extra.block).forEach(({ item, count: amount }) => add(item, amount, t("in the same spot as another block"), cell)));
             }
             return [...groups.values()].sort((a, b) => b.count - a.count);

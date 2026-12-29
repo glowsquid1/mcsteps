@@ -57,7 +57,7 @@
                 const from = plan.glowsFrom.get(cell)?.from ?? 0;
                 return from > plan.stepOf[cell] ? ends[from] : 0;
             };
-            const scene = await renderer.structureScene(structure, blocks, water, glowsFrom, undefined, things);
+            const scene = await renderer.structureScene(structure, blocks, water, glowsFrom, undefined, things.concat(this.build.signs.map((sign) => ({ ...sign, step: blocks[sign.cell] }))));
             if (this.isClosed) {
                 renderer.forget(scene);
                 return;

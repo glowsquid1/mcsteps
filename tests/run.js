@@ -519,6 +519,31 @@ test("an observer that has to be there first goes in early, and the step that se
     assert.ok([0, 1, 2, 3].every((y) => tower.stepAt(0, y, 0) > 0));
 });
 
+test("signs say what to write on which line, and need glow ink, dye and honeycomb", async () => {
+    const side = (Text, color = 0, glow = 0) => ({ Text, SignTextColor: (0xff000000 | color) | 0, IgnoreLighting: byte(glow) });
+    const sign = (front, back, waxed = 0) => ({ id: "Sign", FrontText: front, BackText: back, IsWaxed: byte(waxed) });
+    const { structure, plan, build } = await all({ size: [3, 2, 2], blocks: {
+        "0,0,0": "stone", "1,0,0": "stone", "2,0,0": "stone",
+        "0,0,1": ["wall_sign", { facing_direction: 3 }, sign(side("\nRunning\n\n§lStart", 0xb02e26, 1), side(""), 1)],
+        "1,1,0": ["standing_sign", { ground_sign_direction: 0 }, sign(side("Item Input"), side("Back", 0, 1))],
+        "2,1,0": ["standing_sign", { ground_sign_direction: 8 }, sign(side(""), side(""))]
+    } });
+    const words = (...place) => App.signText(structure.data.get(structure.index(...place)));
+    assert.deepEqual(words(0, 0, 1), ['write on the front: line 2: "Running", line 4: "Start"']);
+    assert.deepEqual(words(1, 1, 0), ['write on the front: "Item Input"', 'write on the back: "Back"']);
+    assert.deepEqual(words(2, 1, 0), []);
+    assert.equal(build["Glow Ink Sac"], 2);
+    assert.equal(build["Red Dye"], 1);
+    assert.equal(build.Honeycomb, 1);
+    assert.equal(build["Black Dye"], undefined);
+    // The words are on the south side of a sign that faces south, and the back is on the north side.
+    const { signs } = App.findSigns(structure, plan.stepOf);
+    const depthOf = (i) => signs[i].shape.signs[0].start[2];
+    const [front, back] = signs.map(({ cell }, i) => (cell === structure.index(1, 1, 0) ? depthOf(i) : undefined)).filter((depth) => depth !== undefined);
+    assert.equal(signs.length, 3);
+    assert.ok(front > 0.5 && back < 0.5);
+});
+
 test("a piston next to a torch that stays off goes in once that torch is dark", async () => {
     const torch = ["unlit_redstone_torch", { torch_facing_direction: "top" }];
     // The lit torch under a block keeps the torch on top of it off.

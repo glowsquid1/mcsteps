@@ -163,6 +163,26 @@
             parts.push({ item: item("glowstone"), count: states.respawn_anchor_charge });
         if (id === "end_portal_frame" && states.end_portal_eye_bit)
             parts.push({ item: item("ender_eye"), count: 1 });
+        if (/(^|_)sign$/.test(id))
+            parts.push(...signParts(data));
+        return parts;
+    }
+
+    // What you use on a sign after writing on it: dye for the colour, glow ink and, at the very end, honeycomb.
+    function signParts(data) {
+        const sides = App.signSides(data);
+        const dyes = new Map();
+        for (const { color } of sides) {
+            const dye = BED_COLORS[App.dyeOf(color)];
+            if (dye !== "black")
+                dyes.set(dye, (dyes.get(dye) ?? 0) + 1);
+        }
+        const parts = [...dyes].map(([dye, count]) => ({ item: item(`${dye}_dye`), count, way: t("use it on the sign to color the text") }));
+        const glowing = sides.filter(({ isGlowing }) => isGlowing).length;
+        if (glowing)
+            parts.push({ item: item("glow_ink_sac"), count: glowing, way: t("use it on the sign to make the text glow") });
+        if (data?.IsWaxed)
+            parts.push({ item: item("honeycomb"), count: 1, way: t("use it on the sign last, then nobody can change the text") });
         return parts;
     }
 
