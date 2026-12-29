@@ -1,17 +1,18 @@
 // The picture of one layer from above, with arrows and marks for everything that has a direction.
 (function () {
     const App = globalThis.App ??= {};
+    const { t } = App;
     const NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5, UP = 1, DOWN = 0;
     const MARGIN = 26;
     const POINTS = { [NORTH]: [0, -1], [SOUTH]: [0, 1], [WEST]: [-1, 0], [EAST]: [1, 0] };
     const FULL_TURN = Math.PI * 2;
     // Where the arrow and the word go on an observer, as parts of the block: the arrow's middle and length, the word's middle.
     const OBSERVER = {
-        [NORTH]: [0.5, 0.67, 0.5, 0.5, 0.2], [SOUTH]: [0.5, 0.33, 0.5, 0.5, 0.8], [WEST]: [0.5, 0.36, 0.74, 0.34, 0.8], [EAST]: [0.5, 0.36, 0.74, 0.66, 0.8],
+        [NORTH]: [0.5, 0.67, 0.5, 0.5, 0.2], [SOUTH]: [0.5, 0.33, 0.5, 0.5, 0.8], [WEST]: [0.5, 0.47, 0.74, 0.34, 0.83], [EAST]: [0.5, 0.47, 0.74, 0.66, 0.83],
         [UP]: [0.5, 0.36, 0.74, 0.5, 0.8], [DOWN]: [0.5, 0.36, 0.74, 0.5, 0.8]
     };
-    // The corner that the word "face" leaves free: 0 is left or top, 1 is right or bottom. Everything else uses the top left.
-    const LIST_NUMBER = { [NORTH]: [0, 1], [WEST]: [1, 1], [EAST]: [0, 1] };
+    // The corner that an observer's arrow and word leave free: 0 is left or top, 1 is right or bottom. Everything else uses the top left.
+    const LIST_NUMBER = { [NORTH]: [0, 1], [WEST]: [1, 0] };
     // Arrows are see-through, so the block under them stays recognizable.
     const ARROW_STRENGTH = { edge: 0.75, line: 0.45 };
 
@@ -167,7 +168,7 @@
             }
             const block = structure.blockAt(cell);
             const { arrow, mark, quiet } = App.describe(block, structure.data.get(cell));
-            const text = kind === "levers" ? "ON" : block.id === "lever" ? "" : plan.planner.needsTemporary.has(cell) ? "!" : mark;
+            const text = kind === "levers" ? t("ON@lever") : block.id === "lever" ? "" : plan.planner.needsTemporary.has(cell) ? "!" : mark;
             if (text === "eye") {
                 this.drawObserver(context, arrow, left, top, size);
                 return;
@@ -177,7 +178,7 @@
             if (/chest$/.test(block.id))
                 this.drawJoint(context, cell, size);
             if (text)
-                this.label(context, text, left + size * 0.5, top + size * (arrow >= 0 ? 0.8 : 0.5), Math.max(8, size * 0.27), this.colors.ink, this.colors.onInk);
+                this.wordOn(context, text, left, top, size, 0.5, arrow >= 0 ? 0.8 : 0.5);
         }
 
         // Small and in a corner, so the block, its arrow and its words stay easy to see.
@@ -186,8 +187,7 @@
             const block = structure.blockAt(cell);
             const [x, y] = block.id === "observer" && LIST_NUMBER[App.describe(block, structure.data.get(cell)).arrow] || [0, 0];
             const height = Math.max(8, size * 0.29);
-            context.font = `600 ${height}px Bahnschrift, 'Segoe UI', system-ui, sans-serif`;
-            const [width, tall] = [context.measureText(String(number)).width + height * 0.5, height * 1.24];
+            const [width, tall] = [this.widthOf(context, String(number), height), height * 1.24];
             this.label(context, String(number), left + width / 2 + x * (size - width), top + tall / 2 + y * (size - tall), height, this.colors.accent, this.colors.onAccent);
         }
 
@@ -195,7 +195,20 @@
         drawObserver(context, side, left, top, size) {
             const [arrowX, arrowY, length, wordX, wordY] = OBSERVER[side];
             this.arrow(context, side, left + size * arrowX, top + size * arrowY, size * length, false);
-            this.label(context, side === DOWN ? "back" : "face", left + size * wordX, top + size * wordY, Math.max(8, size * 0.27), this.colors.ink, this.colors.onInk);
+            this.wordOn(context, side === DOWN ? t("back@map") : t("face@map"), left, top, size, wordX, wordY);
+        }
+
+        // A word on a block. A long one gets smaller letters and moves over, so it stays on its own block.
+        wordOn(context, text, left, top, size, x, y) {
+            const most = Math.max(8, size * 0.27);
+            const height = Math.min(most, Math.max(7, most * size * 0.96 / this.widthOf(context, text, most)));
+            const half = Math.min(0.5, this.widthOf(context, text, height) / size / 2);
+            this.label(context, text, left + size * Math.min(1 - half, Math.max(half, x)), top + size * y, height, this.colors.ink, this.colors.onInk);
+        }
+
+        widthOf(context, text, height) {
+            context.font = `600 ${height}px Bahnschrift, 'Segoe UI', system-ui, sans-serif`;
+            return context.measureText(text).width + height * 0.5;
         }
 
         // A bar over the seam of a double chest.
@@ -215,10 +228,9 @@
         }
 
         label(context, text, x, y, height, background, color) {
-            context.font = `600 ${height}px Bahnschrift, 'Segoe UI', system-ui, sans-serif`;
+            const width = this.widthOf(context, text, height);
             context.textAlign = "center";
             context.textBaseline = "middle";
-            const width = context.measureText(text).width + height * 0.5;
             context.fillStyle = background;
             context.fillRect(x - width / 2, y - height * 0.62, width, height * 1.24);
             context.fillStyle = color;
