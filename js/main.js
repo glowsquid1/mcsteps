@@ -109,6 +109,7 @@
         openOther.hidden = false;
         fileName.textContent = build.structure.name;
         document.title = `${build.structure.name} - MC Steps`;
+        App.countEvent?.(isExample ? "Opened the example" : "Opened a build");
         showBuild();
     }
 
@@ -137,6 +138,7 @@
             next.focus();
             next.click();
         });
+        const counted = new Set();
         const go = (id, step, options) => {
             current?.hide?.();
             build.progress.change({ tab: id });
@@ -149,6 +151,10 @@
             const Page = TABS.find(([name]) => name === id)[2];
             current = new Page(build, go);
             page.dataset.tab = id;
+            if (!counted.has(id)) {
+                counted.add(id);
+                App.countEvent?.(`Looked at ${TABS.find(([name]) => name === id)[1]}`);
+            }
             body.replaceChildren(current.show(step, options));
             if (step)
                 bar.scrollIntoView({ block: "start" });
