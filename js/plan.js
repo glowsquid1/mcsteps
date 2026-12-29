@@ -566,8 +566,8 @@
                 if (powered === Infinity || powered <= lastOfStage[stage])
                     continue;
                 const path = power.pathTo(holder);
-                // Containers are only filled when the redstone works, and levers only go on then.
-                if (fillStepOf.has(path.at(-1)) || this.structure.blockAt(path.at(-1)).id === "lever")
+                // Containers are only filled when the redstone works, and levers only go on then. A clock isn't built early either: it never stops.
+                if (fillStepOf.has(path.at(-1)) || /^(lever|powered_repeater)$/.test(this.structure.blockAt(path.at(-1)).id))
                     continue;
                 const { parts, inAir } = this.withWhatHoldsThem(path, stage);
                 if (parts.size > MOST_AHEAD)

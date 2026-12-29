@@ -544,6 +544,30 @@ test("signs say what to write on which line, and need glow ink, dye and honeycom
     assert.ok(front > 0.5 && back < 0.5);
 });
 
+test("two observers that look at each other are a clock that gives power", async () => {
+    // From the west: a torch on a stone, a repeater that powers that stone, and a stone behind two observers.
+    const build = (delay, second = "west") => {
+        const blocks = {
+            "0,1,0": OFF_TORCH_WEST, "1,1,0": ["stone"], "2,1,0": ["powered_repeater", { "minecraft:cardinal_direction": "east", repeater_delay: delay }],
+            "3,1,0": ["stone"], "4,1,0": looking("east"), "5,1,0": looking(second)
+        };
+        for (const x of [0, 1, 2, 3, 4, 5])
+            blocks[`${x},0,0`] = ["stone"];
+        return all({ size: [6, 2, 1], blocks });
+    };
+    const steady = await build(3);
+    const clock = Math.max(steady.stepAt(4, 1, 0), steady.stepAt(5, 1, 0));
+    assert.deepEqual(steady.plan.glowsFrom.get(steady.structure.index(2, 1, 0)), { from: clock, isKnown: true });
+    assert.equal(steady.plan.steps[steady.stepAt(0, 1, 0) - 1].waitsFor, "ready");
+    assert.ok(steady.stepAt(0, 1, 0) > clock);
+    // A fast repeater flickers along with the clock, and one observer by itself gives no power.
+    const fast = await build(0);
+    assert.equal(fast.plan.glowsFrom.get(fast.structure.index(2, 1, 0)).isKnown, true);
+    assert.equal(fast.plan.steps[fast.stepAt(0, 1, 0) - 1].waitsFor, "unknown");
+    const single = await build(3, "up");
+    assert.equal(single.plan.glowsFrom.get(single.structure.index(2, 1, 0)).isKnown, false);
+});
+
 test("a piston next to a torch that stays off goes in once that torch is dark", async () => {
     const torch = ["unlit_redstone_torch", { torch_facing_direction: "top" }];
     // The lit torch under a block keeps the torch on top of it off.

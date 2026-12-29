@@ -6,6 +6,9 @@
 //
 // A new torch still lights up for a moment before it goes dark. So the parts it would set off with that, and that are off
 // in the finished build, wait until the torch is in. Parts that are off never give power to anything, so nothing misses them.
+//
+// Two observers that look at each other keep setting each other off: a clock that never stops. Its power goes on and off
+// all the time. That's enough to light things up, but it only keeps a torch dark after a slow repeater has made it steady.
 (function () {
     const App = globalThis.App ??= {};
     const DOWN = 0, UP = 1;
@@ -21,6 +24,8 @@
     const LAMP = /^lit_redstone_lamp$/;
     const POWERED_RAIL = /^(golden|activator)_rail$/;
     const RAIL_REACH = 8;
+    // The delay a repeater needs, as it is saved, so that it stays on between two pulses of a clock.
+    const STEADY_DELAY = 1;
     // Full blocks that don't pass power on to what's next to them.
     const NOT_CONDUCTIVE = /^(redstone_block|observer|(sticky_)?piston|glowstone|sea_lantern|beacon|.*glass|.*leaves|leaves_flowered|.*copper_grate|(blue_|frosted_)?ice|tnt|.*shulker_box)$/;
 
@@ -71,6 +76,17 @@
         return found;
     }
 
+    // The observers that look at each other, two by two.
+    function observerClocks(structure) {
+        const clocks = [];
+        for (let cell = 0; cell < structure.volume; cell++) {
+            const other = App.watchedSpot(structure, cell);
+            if (other > cell && App.watchedSpot(structure, other) === cell)
+                clocks.push([cell, other]);
+        }
+        return clocks;
+    }
+
     // The dust, repeaters and comparators in its reach that are off in the finished build, or the ones that are on.
     function partsBesideTorch(structure, torch, wantsOn = false) {
         return reachOfTorch(structure, torch).filter(([, block, side]) => isOn(block) === wantsOn && (isDust(block) || (REPEATER.test(block.id) || COMPARATOR.test(block.id)) && inputSide(block) === (side ^ 1))).map(([cell]) => cell);
@@ -94,8 +110,9 @@
 
     class PowerTimes {
         // stepOf: the step each block goes in. fillStepOf and leverStepOf: the step each container is filled in and each lever is switched on in, by cell.
-        constructor(structure, { stepOf, fillStepOf, leverStepOf }) {
-            Object.assign(this, { structure, stepOf, fillStepOf, leverStepOf });
+        // steadyFrom: only for the power that stays on, see find. The slow repeaters behind a clock, with the step from which they are on.
+        constructor(structure, { stepOf, fillStepOf, leverStepOf }, steadyFrom) {
+            Object.assign(this, { structure, stepOf, fillStepOf, leverStepOf, steadyFrom });
             this.onFrom = new Map();
             this.weakFrom = new Map();
             this.strongFrom = new Map();
@@ -104,10 +121,28 @@
             this.waiting = [];
         }
 
-        // Goes through the steps in order and lets the power spread through what's there.
+        // Finds all power, and once more without the flickering of clocks when there are any.
         find() {
+            const clocks = observerClocks(this.structure).filter((pair) => pair.every((cell) => this.stepOf[cell] >= 0));
+            this.spread(clocks);
+            this.steady = this;
+            if (clocks.length) {
+                const slow = [...this.onFrom].filter(([cell]) => {
+                    const { id, states } = this.structure.blockAt(cell);
+                    return REPEATER.test(id) && states.repeater_delay >= STEADY_DELAY;
+                });
+                this.steady = new PowerTimes(this.structure, this, new Map(slow)).spread([]);
+            }
+            return this;
+        }
+
+        // Goes through the steps in order and lets the power spread through what's there.
+        spread(clocks) {
             this.now = 0;
             this.startAtSources();
+            for (const pair of clocks)
+                this.at(Math.max(...pair.map((cell) => this.stepOf[cell])), () => pair.forEach((cell) => this.spreadFromObserver(cell)));
+            this.steadyFrom?.forEach((step, cell) => this.at(step, () => this.turnOn(cell)));
             for (; this.now < this.waiting.length; this.now++) {
                 const actions = this.waiting[this.now] ?? [];
                 for (let i = 0; i < actions.length; i++)
@@ -116,8 +151,12 @@
             return this;
         }
 
-        // The step from which this block has power, or Infinity if no power that stays on was found.
+        // The step from which this block has power that stays on, or Infinity if none was found.
         blockPoweredFrom(cell) {
+            return this.steady.anyPowerFrom(cell);
+        }
+
+        anyPowerFrom(cell) {
             return Math.min(this.weakFrom.get(cell) ?? Infinity, this.strongFrom.get(cell) ?? Infinity);
         }
 
@@ -155,9 +194,9 @@
                     return stepOf[next];
                 if (block.id === "lever")
                     return this.leverStepOf.get(next) ?? Infinity;
-                return isConductive(block) ? this.blockPoweredFrom(next) : Infinity;
+                return isConductive(block) ? this.anyPowerFrom(next) : Infinity;
             });
-            return Math.max(stepOf[cell], Math.min(this.blockPoweredFrom(cell), ...times));
+            return Math.max(stepOf[cell], Math.min(this.anyPowerFrom(cell), ...times));
         }
 
         spreadAlongRails(start, from, times) {
@@ -178,11 +217,12 @@
             }
         }
 
-        // Everything that has to be there to power this block, from the block back to the source.
+        // Everything that has to be there to power this block, from the block back to the source, or to the slow repeater behind a clock.
         pathTo(block) {
+            const { weakFrom, strongFrom, givers } = this.steady;
             const path = [];
-            const how = (this.weakFrom.get(block) ?? Infinity) <= (this.strongFrom.get(block) ?? Infinity) ? "weak" : "strong";
-            for (let giver = { cell: block, how }; giver; giver = this.givers[giver.how].get(giver.cell))
+            const how = (weakFrom.get(block) ?? Infinity) <= (strongFrom.get(block) ?? Infinity) ? "weak" : "strong";
+            for (let giver = { cell: block, how }; giver; giver = givers[giver.how].get(giver.cell))
                 path.push(giver.cell);
             return path;
         }
@@ -272,7 +312,15 @@
         }
 
         spreadFromOutput(cell, block) {
-            const side = inputSide(block) ^ 1;
+            this.giveTo(cell, inputSide(block) ^ 1);
+        }
+
+        // An observer gives its power to what's behind it.
+        spreadFromObserver(cell) {
+            this.giveTo(cell, App.SIDES.indexOf(this.structure.blockAt(cell).states["minecraft:facing_direction"]) ^ 1);
+        }
+
+        giveTo(cell, side) {
             const next = this.structure.beside(cell, side);
             this.feed({ cell, how: "part" }, next, side, FULL);
             this.powerBlock({ cell, how: "part" }, next, FULL);
