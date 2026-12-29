@@ -1,8 +1,9 @@
 // Reads .mcstructure files: little-endian NBT, in newer game versions with a zlib-compressed "structure" inside.
 (function () {
+    const App = globalThis.App ??= {};
     class FileProblem extends Error {}
 
-    const CUT_OFF = "This file stops in the middle. It was probably not copied or downloaded completely. Export the structure again and try the new file.";
+    const CUT_OFF = App.later("This file stops in the middle. It was probably not copied or downloaded completely. Export the structure again and try the new file.");
     const MAX_DEPTH = 512;
 
     class NbtReader {
@@ -17,7 +18,7 @@
         take(size) {
             const start = this.at;
             if (size < 0 || start + size > this.bytes.length)
-                throw new FileProblem(CUT_OFF);
+                throw new FileProblem(App.t(CUT_OFF));
             this.at = start + size;
             return start;
         }
@@ -46,7 +47,7 @@
                 return this.intArray(length);
             const result = [];
             if (length > 0 && type === 0)
-                throw new FileProblem(CUT_OFF);
+                throw new FileProblem(App.t(CUT_OFF));
             for (let i = 0; i < length; i++)
                 result.push(this.value(type));
             return result;
@@ -87,12 +88,12 @@
                 case 9:
                 case 10: {
                     if (++this.depth > MAX_DEPTH)
-                        throw new FileProblem("This file is damaged and can't be read.");
+                        throw new FileProblem(App.t("This file is damaged and can't be read."));
                     const result = type === 9 ? this.list() : this.compound();
                     this.depth--;
                     return result;
                 }
-                default: throw new FileProblem("This file is damaged, or it isn't a Minecraft Bedrock structure.");
+                default: throw new FileProblem(App.t("This file is damaged, or it isn't a Minecraft Bedrock structure."));
             }
         }
 
@@ -100,32 +101,32 @@
             const type = this.byte();
             this.string();
             if (type !== 10)
-                throw new FileProblem("This isn't a Minecraft Bedrock structure file.");
+                throw new FileProblem(App.t("This isn't a Minecraft Bedrock structure file."));
             return this.value(type);
         }
     }
 
     async function unpack(bytes, format) {
         if (typeof DecompressionStream === "undefined")
-            throw new FileProblem("This file is compressed, and this browser is too old to open it. Update your browser, or use a recent Chrome, Edge, Firefox or Safari.");
+            throw new FileProblem(App.t("This file is compressed, and this browser is too old to open it. Update your browser, or use a recent Chrome, Edge, Firefox or Safari."));
         try {
             const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
             return new Uint8Array(await new Response(stream).arrayBuffer());
         } catch {
-            throw new FileProblem("The blocks inside this file are damaged and can't be unpacked. Export the structure again and try the new file.");
+            throw new FileProblem(App.t("The blocks inside this file are damaged and can't be unpacked. Export the structure again and try the new file."));
         }
     }
 
     function refuseOtherFiles(bytes) {
         if (bytes.length === 0)
-            throw new FileProblem("This file is empty.");
+            throw new FileProblem(App.t("This file is empty."));
         const [a, b] = bytes;
         if (a === 0x50 && b === 0x4B)
-            throw new FileProblem("This is a zip, world or add-on file. Pick the .mcstructure file itself. If it's inside this one, unzip it first.");
+            throw new FileProblem(App.t("This is a zip, world or add-on file. Pick the .mcstructure file itself. If it's inside this one, unzip it first."));
         if (a === 0x1F && b === 0x8B)
-            throw new FileProblem("This looks like a Minecraft Java file (.nbt, .schem or .litematic). This site reads Bedrock .mcstructure files.");
+            throw new FileProblem(App.t("This looks like a Minecraft Java file (.nbt, .schem or .litematic). This site reads Bedrock .mcstructure files."));
         if (a !== 10)
-            throw new FileProblem("This isn't a .mcstructure file. In Minecraft Bedrock, use a structure block in Save mode and press Export to make one.");
+            throw new FileProblem(App.t("This isn't a .mcstructure file. In Minecraft Bedrock, use a structure block in Save mode and press Export to make one."));
     }
 
     // Gives back the file's root, with "structure" always unpacked.

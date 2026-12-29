@@ -1,17 +1,17 @@
 // The whole build in 3D, with a slider that goes through the steps.
 (function () {
     const App = globalThis.App ??= {};
-    const { make } = App;
+    const { make, t, later } = App;
     const LEFT = -45;
     const LINE_WIDTH = 1.5;
     // How many times longer than normal the timelapse takes.
-    const SPEEDS = [["Slow", 2], ["Normal", 1], ["Fast", 0.5]];
+    const SPEEDS = [[later("Slow"), 2], [later("Normal"), 1], [later("Fast"), 0.5]];
     // How long the finished build stays on a clean screen before the buttons come back.
     const END_WAIT = 4000;
     // Pressing and letting go within this many pixels is a click, not a drag.
     const CLICK_SLACK = 5;
     const TIP_WAIT = 300, TIP_GAP = 8;
-    const LINES_TIP = "Draws lines around the blocks of this step, so they're easy to spot.";
+    const LINES_TIP = later("Draws lines around the blocks of this step, so they're easy to spot.");
 
     // Something you can turn on and off. The browser remembers it, and the same choice counts everywhere.
     function rememberedChoice(name) {
@@ -47,7 +47,7 @@
     let hideOpenTip;
     function withTip(element, input, text) {
         const tip = make("span", { className: "tip", role: "tooltip", id: `tip-${++tips}`, hidden: true }, text);
-        const ask = make("button", { type: "button", className: "ask", "aria-label": "What does this do?", "aria-describedby": tip.id }, "?");
+        const ask = make("button", { type: "button", className: "ask", "aria-label": t("What does this do?"), "aria-describedby": tip.id }, "?");
         const box = make("div", { className: "with-tip" }, element, ask, tip);
         let timer;
         const show = () => {
@@ -105,20 +105,20 @@
         return { element, allow };
     }
 
-    const previousSwitch = (onChange, rest = "this step") => choiceSwitch(previous, "Show previous layers", onChange, `Shows everything you built before. Turn it off to see only ${rest}.`);
-    const linesSwitch = (choice, onChange, tip) => choiceSwitch(choice, "Show lines around the blocks", onChange, tip);
+    const previousSwitch = (onChange, tip = t("Shows everything you built before. Turn it off to see only this step.")) => choiceSwitch(previous, t("Show previous layers"), onChange, tip);
+    const linesSwitch = (choice, onChange, tip) => choiceSwitch(choice, t("Show lines around the blocks"), onChange, tip && t(tip));
 
-    const seeThroughSwitch = (onChange) => choiceSwitch(seeThrough, "See through the other blocks", onChange, "Fades everything except the blocks of this step, so you can see where they go.");
+    const seeThroughSwitch = (onChange) => choiceSwitch(seeThrough, t("See through the other blocks"), onChange, t("Fades everything except the blocks of this step, so you can see where they go."));
 
     function viewButtons(viewer) {
         const button = (text, label, action) => make("button", { type: "button", className: "button small", "aria-label": label, onclick: action }, text);
-        return make("div", { className: "view-buttons" }, button("Turn left", "Turn the picture left", () => viewer.turn(LEFT, 0)), button("Turn right", "Turn the picture right", () => viewer.turn(-LEFT, 0)),
-            button("+", "Zoom in", () => viewer.zoom(1.3)), button("−", "Zoom out", () => viewer.zoom(1 / 1.3)), button("Reset", "Put the picture back as it was", () => viewer.reset()), fullButton(viewer));
+        return make("div", { className: "view-buttons" }, button(t("Turn left"), t("Turn the picture left"), () => viewer.turn(LEFT, 0)), button(t("Turn right"), t("Turn the picture right"), () => viewer.turn(-LEFT, 0)),
+            button("+", t("Zoom in"), () => viewer.zoom(1.3)), button("−", t("Zoom out"), () => viewer.zoom(1 / 1.3)), button(t("Reset"), t("Put the picture back as it was"), () => viewer.reset()), fullButton(viewer));
     }
 
     // Makes the picture and its buttons fill the screen. Where the browser has no full screen, like on an iPhone, they fill the window.
     function fullButton(viewer) {
-        const button = make("button", { type: "button", className: "button small" }, "Full screen");
+        const button = make("button", { type: "button", className: "button small" }, t("Full screen"));
         const tookScroll = viewer.takesScroll;
         let box;
         let isNative = false;
@@ -144,7 +144,7 @@
             document.removeEventListener("keydown", onKey, true);
             document.removeEventListener("fullscreenchange", onChange);
             left.classList.remove("is-full");
-            button.textContent = "Full screen";
+            button.textContent = t("Full screen");
             viewer.takeScroll(tookScroll);
             if (document.fullscreenElement === left)
                 document.exitFullscreen().catch(() => {});
@@ -155,7 +155,7 @@
             const opened = box = button.closest(".step-view, .view-page");
             isNative = false;
             box.classList.add("is-full");
-            button.textContent = "Close full screen";
+            button.textContent = t("Close full screen");
             viewer.takeScroll(true);
             document.addEventListener("keydown", onKey, true);
             document.addEventListener("fullscreenchange", onChange);
@@ -173,13 +173,13 @@
         let pressedAt;
         let timer;
         const button = make("button", { type: "button", className: "button main play", onclick: () => toggle() });
-        const speeds = SPEEDS.map(([name, slowness]) => make("button", { type: "button", className: "button small", onclick: () => { film.slowness = slowness; show(); } }, name));
+        const speeds = SPEEDS.map(([name, slowness]) => make("button", { type: "button", className: "button small", onclick: () => { film.slowness = slowness; show(); } }, t(name)));
         const hideButtons = (isHidden) => {
             clearTimeout(timer);
             page().classList.toggle("is-clean", isHidden);
         };
         const show = () => {
-            button.textContent = film.isPlaying ? film.isReady ? "Pause" : "Getting ready..." : film.isOpen && !film.isFinished ? "Play on" : film.isOpen ? "Play again" : "Play timelapse";
+            button.textContent = film.isPlaying ? film.isReady ? t("Pause") : t("Getting ready...") : film.isOpen && !film.isFinished ? t("Play on") : film.isOpen ? t("Play again") : t("Play timelapse");
             speeds.forEach((speed, i) => speed.setAttribute("aria-pressed", String(SPEEDS[i][1] === film.slowness)));
         };
         const toggle = () => {
@@ -224,10 +224,10 @@
             }
         });
         const click = () => (page().classList.contains("is-clean") && film.isFinished ? hideButtons(false) : toggle());
-        const spinSwitch = choiceSwitch(spin, "Spin slowly", () => { isSpinning = spin.isOn; }, "Turns the build around while it plays. It stops when you drag the picture yourself.");
+        const spinSwitch = choiceSwitch(spin, t("Spin slowly"), () => { isSpinning = spin.isOn; }, t("Turns the build around while it plays. It stops when you drag the picture yourself."));
         show();
-        const element = make("div", { className: "film" }, make("div", { className: "view-buttons" }, button, make("div", { className: "speeds", role: "group", "aria-label": "Speed of the timelapse" }, speeds), spinSwitch.element),
-            make("p", { className: "quiet full-only" }, "The buttons hide while it plays. Click the picture to pause and get them back."));
+        const element = make("div", { className: "film" }, make("div", { className: "view-buttons" }, button, make("div", { className: "speeds", role: "group", "aria-label": t("Speed of the timelapse") }, speeds), spinSwitch.element),
+            make("p", { className: "quiet full-only" }, t("The buttons hide while it plays. Click the picture to pause and get them back.")));
         return { element, changed, leave: () => { film.leave(); hideButtons(false); show(); } };
     }
 
@@ -241,7 +241,7 @@
         show() {
             const { build } = this;
             if (!build.renderer)
-                return make("div", { className: "page" }, make("h2", {}, "No 3D here"), make("p", {}, "This browser has WebGL turned off, so it can't draw in 3D. The lists and the maps in the guide still work."));
+                return make("div", { className: "page" }, make("h2", {}, t("No 3D here")), make("p", {}, t("This browser has WebGL turned off, so it can't draw in 3D. The lists and the maps in the guide still work.")));
             const { steps } = build.plan;
             let shown = steps.length;
             const top = build.structure.height - 1;
@@ -260,7 +260,7 @@
             const isAlone = () => !previous.isOn && (isCut() || hasStep());
             let lines = [];
             const rest = new App.SeeThrough(build, colors.paperNumbers);
-            const canvas = make("canvas", { className: "view big", role: "img", "aria-label": "The whole build in 3D. Arrow keys turn it, plus and minus zoom." });
+            const canvas = make("canvas", { className: "view big", role: "img", "aria-label": t("The whole build in 3D. Arrow keys turn it, plus and minus zoom.") });
             this.viewer = new App.Viewer(canvas, build.renderer, {
                 takesScroll: true, box, middle, names: () => App.namesOf(shownNames()), isShown: (x, y, z) => {
                     const cell = build.structure.index(x, y, z);
@@ -299,22 +299,24 @@
             const filmButtons = filmControls(film, this.viewer, () => page);
             const stepText = make("output", {});
             const layerText = make("output", {});
+            const stepValues = () => ({ n: shown, title: App.small(App.stepTitle(steps[shown - 1])) });
+            const layerValues = () => ({ layer: App.small(build.layerText(highest)) });
             const update = async () => {
                 if (film.isOpen) {
-                    const text = film.isFinished ? "finished" : `step ${shown}: ${App.stepTitle(steps[shown - 1]).toLowerCase()}`;
+                    const text = film.isFinished ? t("finished") : t("step {n}: {title}", stepValues());
                     if (stepText.textContent !== text)
                         stepText.textContent = text;
-                    layerText.textContent = isCut() ? `up to ${build.layerText(highest).toLowerCase()}` : "all layers";
-                    [choice, lineChoice, restChoice].forEach((one) => one.allow(false, "not in the timelapse"));
+                    layerText.textContent = isCut() ? t("up to {layer}", layerValues()) : t("all layers");
+                    [choice, lineChoice, restChoice].forEach((one) => one.allow(false, t("not in the timelapse")));
                     this.viewer.redraw();
                     return;
                 }
                 const isStepAlone = isAlone() && !isCut();
-                stepText.textContent = shown === steps.length ? "finished" : `${isStepAlone ? "only" : "after"} step ${shown}: ${App.stepTitle(steps[shown - 1]).toLowerCase()}`;
-                layerText.textContent = isCut() ? `${isAlone() ? "only" : "up to"} ${build.layerText(highest).toLowerCase()}` : "all layers";
-                choice.allow(isCut() || hasStep(), "first pick a step or layer below");
-                lineChoice.allow(hasStep(), "first pick a step below");
-                restChoice.allow(hasStep() && previous.isOn, hasStep() ? "only with previous layers" : "first pick a step below");
+                stepText.textContent = shown === steps.length ? t("finished") : isStepAlone ? t("only step {n}: {title}", stepValues()) : t("after step {n}: {title}", stepValues());
+                layerText.textContent = isCut() ? isAlone() ? t("only {layer}", layerValues()) : t("up to {layer}", layerValues()) : t("all layers");
+                choice.allow(isCut() || hasStep(), t("first pick a step or layer below"));
+                lineChoice.allow(hasStep(), t("first pick a step below"));
+                restChoice.allow(hasStep() && previous.isOn, hasStep() ? t("only with previous layers") : t("first pick a step below"));
                 rest.shown = shown;
                 rest.setStep(hasStep() ? steps[shown - 1] : undefined, highest);
                 lines = hasStep() ? build.linesOf(steps[shown - 1], isAlone() && isCut() ? highest : 0, highest) : [];
@@ -324,17 +326,17 @@
                     this.viewer.redraw();
                 }
             };
-            const choice = previousSwitch(() => update(), "this step or layer");
+            const choice = previousSwitch(() => update(), t("Shows everything you built before. Turn it off to see only this step or layer."));
             const lineChoice = linesSwitch(viewLines, () => this.viewer.redraw(), LINES_TIP);
             const restChoice = seeThroughSwitch(() => update());
             const slider = (label, max, value, output, onInput) => make("label", { className: "slider" }, make("span", {}, label, " ", output), make("input", { type: "range", min: 1, max, value, oninput: (event) => { onInput(Number(event.target.value)); update(); } }));
-            const buildSlider = slider("Build", Math.max(1, steps.length), steps.length, stepText, (value) => { filmButtons.leave(); shown = value; });
+            const buildSlider = slider(t("Build"), Math.max(1, steps.length), steps.length, stepText, (value) => { filmButtons.leave(); shown = value; });
             update();
             const page = make("div", { className: "page view-page" }, canvas,
                 make("div", { className: "view-controls" }, steps.length > 0 && filmButtons.element, make("div", { className: "choices" }, choice.element, lineChoice.element, restChoice.element), viewButtons(this.viewer),
                     buildSlider,
-                    slider("Cut off at", build.structure.height, build.structure.height, layerText, (value) => { highest = value - 1; }),
-                    make("p", { className: "quiet" }, "Drag to turn, scroll or pinch to zoom, hold Shift or use the right mouse button to move. When you pick a step, you can show lines around its blocks.")));
+                    slider(t("Cut off at"), build.structure.height, build.structure.height, layerText, (value) => { highest = value - 1; }),
+                    make("p", { className: "quiet" }, t("Drag to turn, scroll or pinch to zoom, hold Shift or use the right mouse button to move. When you pick a step, you can show lines around its blocks."))));
             return page;
         }
 

@@ -1,22 +1,23 @@
 // Everything in the structure that has things inside: chests, hoppers, minecarts, item frames, armor stands...
 (function () {
     const App = globalThis.App ??= {};
+    const { t, later } = App;
 
     // Pattern, number of slots, slots per row.
     const KINDS = [
         [/chest$|^barrel$|shulker_box$/, 27, 9], [/^hopper$/, 5, 5], [/^(dropper|dispenser|crafter)$/, 9, 3],
-        [/^(lit_)?(furnace|blast_furnace|smoker)$/, 3, 3, ["to cook", "fuel", "result"]],
-        [/^brewing_stand$/, 5, 5, ["ingredient", "left bottle", "middle bottle", "right bottle", "blaze powder"]],
+        [/^(lit_)?(furnace|blast_furnace|smoker)$/, 3, 3, [later("to cook"), later("fuel"), later("result")]],
+        [/^brewing_stand$/, 5, 5, [later("ingredient"), later("left bottle"), later("middle bottle"), later("right bottle"), later("blaze powder")]],
         [/^chiseled_bookshelf$/, 6, 3], [/_shelf$/, 3, 3], [/campfire$/, 4, 4], [/^(decorated_pot|jukebox|lectern|(glow_)?frame)$/, 1, 1]
     ];
     const CARTS = { chest_minecart: 27, hopper_minecart: 5 };
     const BOATS = ["oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "bamboo", "cherry", "pale_oak"];
-    const ARMOR_SLOTS = ["head", "chest", "legs", "feet", "body"];
+    const ARMOR_SLOTS = [later("head"), later("chest@body"), later("legs"), later("feet"), later("body")];
     const NOT_THINGS = /^(item|xp_orb|arrow|player|falling_block|fishing_hook|lightning_bolt|leash_knot|npc|agent|tripod_camera)$/;
 
     function kindOf(id) {
         const found = KINDS.find(([pattern]) => pattern.test(id));
-        return found && id !== "ender_chest" ? { size: found[1], columns: found[2], slotNames: found[3] } : undefined;
+        return found && id !== "ender_chest" ? { size: found[1], columns: found[2], slotNames: found[3]?.map((name) => t(name)) } : undefined;
     }
 
     // Single things a block can hold, outside its normal list of slots.
@@ -46,14 +47,14 @@
         if (!/chest$/.test(id) || id === "ender_chest")
             return "";
         if (otherHalf(structure, cell, structure.data.get(cell) ?? {}) >= 0)
-            return "half of a double chest";
+            return t("half of a double chest");
         const direction = states["minecraft:cardinal_direction"];
         const sides = /north|south/.test(direction) ? [4, 5] : [2, 3];
         const wouldJoin = sides.some((side) => {
             const next = structure.blockAt(structure.beside(cell, side));
             return next?.id === id && next.states["minecraft:cardinal_direction"] === direction;
         });
-        return wouldJoin ? "single chest: sneak while you place it, so it doesn't join the one beside it" : "single chest";
+        return wouldJoin ? t("single chest: sneak while you place it, so it doesn't join the one beside it") : t("single chest");
     }
 
     function findContainers(structure) {
@@ -74,7 +75,7 @@
             });
             const itemId = App.idOfBlock(block.id);
             containers.push({
-                id: itemId, name: halves.length === 2 ? `Double ${App.nameOf(itemId)}` : App.nameOf(itemId), customName: App.plainText(data.CustomName ?? ""),
+                id: itemId, name: halves.length === 2 ? t("Double {name}", { name: App.nameOf(itemId) }) : App.nameOf(itemId), customName: App.plainText(data.CustomName ?? ""),
                 cells: halves, position: structure.position(cell), size: kind.size * halves.length, columns: kind.columns, slotNames: kind.slotNames, slots
             });
         }
@@ -93,10 +94,10 @@
             return { ...base, id: thing.id, name: thing.name, size, columns: Math.min(9, size), slots: App.itemsFromFile(data.ChestItems ?? data.Items) };
         }
         if (id === "armor_stand") {
-            const slots = [...Array.from(data.Armor ?? [], (saved, i) => ({ saved, name: ARMOR_SLOTS[i] })),
-                { saved: data.Mainhand?.[0], name: "main hand" }, { saved: data.Offhand?.[0], name: "off hand" }];
+            const slots = [...Array.from(data.Armor ?? [], (saved, i) => ({ saved, name: t(ARMOR_SLOTS[i]) })),
+                { saved: data.Mainhand?.[0], name: t("main hand") }, { saved: data.Offhand?.[0], name: t("off hand") }];
             return {
-                ...base, id: "armor_stand", name: "Armor Stand", size: slots.length, columns: 4, slotNames: slots.map(({ name }) => name),
+                ...base, id: "armor_stand", name: App.nameOf("armor_stand"), size: slots.length, columns: 4, slotNames: slots.map(({ name }) => name),
                 slots: slots.flatMap(({ saved }, slot) => (saved?.Name && saved.Count ? [{ slot, count: saved.Count & 255, item: App.itemFromFile(saved) }] : []))
             };
         }

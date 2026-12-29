@@ -674,6 +674,80 @@ test("every animal and mob has a model that fits its kind, and one the site does
     assert.ok(!unknown?.shape);
 });
 
+// The texts of index.html and of every t, tn, later and rich in the code.
+function textsInCode() {
+    const one = new Set([...fs.readFileSync(PAGE, "utf8").matchAll(/data-text="([^"]*)"/g)].map((match) => match[1]));
+    const more = new Map();
+    const quoted = '"((?:[^"\\\\]|\\\\.)*)"';
+    const read = (text) => JSON.parse(`"${text}"`);
+    const folder = path.join(__dirname, "../js");
+    for (const name of fs.readdirSync(folder).filter((file) => file.endsWith(".js"))) {
+        const code = fs.readFileSync(path.join(folder, name), "utf8");
+        for (const [, text] of code.matchAll(new RegExp(`\\b(?:t|later|rich)\\(${quoted}`, "g")))
+            one.add(read(text));
+        for (const [, single, several] of code.matchAll(new RegExp(`\\btn\\([^"]*?${quoted},\\s*${quoted}`, "g")))
+            more.set(read(several), read(single));
+    }
+    return { one, more };
+}
+
+const otherLanguages = () => App.LANGUAGES.map(([code]) => code).filter((code) => code !== "en");
+
+async function inLanguage(code, run) {
+    for (const folder of ["js/languages", "data/names"])
+        vm.runInThisContext(fs.readFileSync(path.join(__dirname, `../${folder}/${code}.js`), "utf8"));
+    await App.setLanguage(code);
+    try {
+        await run();
+    } finally {
+        await App.setLanguage("en");
+    }
+}
+
+test("every language has every text, with the same blanks to fill in", () => {
+    const { one, more } = textsInCode();
+    const blanks = (text) => [...new Set(text.match(/\{\w+\}/g))].sort().join();
+    const addLanguage = App.addLanguage;
+    for (const code of otherLanguages()) {
+        let texts;
+        App.addLanguage = (_, parts) => { texts = parts.texts; };
+        vm.runInThisContext(fs.readFileSync(path.join(__dirname, `../js/languages/${code}.js`), "utf8"));
+        App.addLanguage = addLanguage;
+        assert.deepEqual(Object.keys(texts).sort(), [...one, ...more.keys()].sort(), code);
+        for (const text of one)
+            assert.equal(blanks(texts[text]), blanks(text), `${code}: ${text}`);
+        for (const [text, single] of more) {
+            const forms = texts[text];
+            assert.ok(Array.isArray(forms) && forms.length >= 1 && forms.length <= 3, `${code}: ${text}`);
+            forms.forEach((form, i) => assert.ok(blanks(form) === blanks(text) || i === 0 && blanks(form) === blanks(single), `${code}: ${form}`));
+        }
+    }
+});
+
+test("ticks, steps and trips fit every language, and names are Minecraft's own", async () => {
+    vm.runInThisContext(fs.readFileSync(path.join(__dirname, "../data/example.js"), "utf8"));
+    const bytes = Uint8Array.from(Buffer.from(globalThis.EXAMPLE_BUILD, "base64"));
+    const idsOf = async () => {
+        const structure = await App.openStructure(bytes, "example");
+        const containers = App.findContainers(structure);
+        const { build, fill = [] } = App.countMaterials(structure, containers);
+        const { steps } = await App.makePlan(structure, containers);
+        const trips = App.planTrips(structure, steps, 27).map(({ id, rows }) => [id, rows.map(({ key }) => key).sort()]);
+        return JSON.stringify([[...build, ...fill].map(({ item }) => item.key).sort(), steps.map(({ id }) => id), trips]);
+    };
+    const english = await idsOf();
+    for (const code of otherLanguages())
+        await inLanguage(code, async () => assert.equal(await idsOf(), english, code));
+    await inLanguage("de", () => {
+        assert.equal(App.nameOf("hopper"), "Trichter");
+        const [slot] = App.itemsFromFile([{ Name: "minecraft:splash_potion", Count: 1, Slot: 0, Damage: 25 }]);
+        assert.match(slot.item.name, /trank/);
+        assert.match(slot.item.key, /Splash Potion/);
+    });
+    await inLanguage("ru", () => assert.deepEqual([1, 2, 5, 21].map((n) => App.tn(n, "{n} step", "{n} steps")), ["1 шаг", "2 шага", "5 шагов", "21 шаг"]));
+    assert.equal(App.nameOf("hopper"), "Hopper");
+});
+
 test("the page asks for the newest files (if not: node tools/stamp.js)", () => {
     const html = fs.readFileSync(PAGE, "utf8").replace(/\r\n/g, "\n");
     assert.ok(stamped(html) === html, "a file changed after the last stamp");

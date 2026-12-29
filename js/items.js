@@ -1,6 +1,7 @@
 // Which items a block or a container slot stands for, in the way a player would have them.
 (function () {
     const App = globalThis.App ??= {};
+    const { t, tn, count, named } = App;
 
     const SIXTEEN = /^((.*_)?sign|banner|bucket|(blue_|brown_)?egg|snowball|ender_pearl|honey_bottle|armor_stand|written_book|ice_ball)$/;
     const ONE = /(_(axe|pickaxe|shovel|hoe|sword|spear|helmet|chestplate|leggings|boots|bucket|boat|raft|minecart|stew|soup|bundle|harness|horse_armor|nautilus_armor|banner_pattern)|shulker_box)$|^(minecart|bed|straw_bed|cake|potion|splash_potion|lingering_potion|saddle|bow|crossbow|trident|mace|shield|elytra|shears|flint_and_steel|fishing_rod|carrot_on_a_stick|warped_fungus_on_a_stick|brush|spyglass|enchanted_book|writable_book|totem_of_undying|bundle|goat_horn|wolf_armor|music_disc_.*)$/;
@@ -23,13 +24,13 @@
 
     const BED_COLORS = App.COLORS;
     const POTIONS = [
-        ["water", "Water Bottle"], ["water", "Mundane Potion"], ["water", "Mundane Potion, long"], ["water", "Thick Potion"], ["water", "Awkward Potion"],
+        ["water", "Water Bottle"], ["water", "Mundane Potion"], ["water", "Long Mundane Potion"], ["water", "Thick Potion"], ["water", "Awkward Potion"],
         ...levels("night_vision", "Night Vision", "3:00", "8:00"), ...levels("invisibility", "Invisibility", "3:00", "8:00"), ...levels("leaping", "Leaping", "3:00", "8:00", "II"),
         ...levels("fire_resistance", "Fire Resistance", "3:00", "8:00"), ...levels("swiftness", "Swiftness", "3:00", "8:00", "II"), ...levels("slowness", "Slowness", "1:30", "4:00"),
-        ...levels("water_breathing", "Water Breathing", "3:00", "8:00"), ["healing", "Healing"], ["healing", "Healing II"], ["harming", "Harming"], ["harming", "Harming II"],
+        ...levels("water_breathing", "Water Breathing", "3:00", "8:00"), ["healing", "Healing"], ["healing", "Healing", " II"], ["harming", "Harming"], ["harming", "Harming", " II"],
         ...levels("poison", "Poison", "0:45", "2:00", "II"), ...levels("regeneration", "Regeneration", "0:45", "2:00", "II"), ...levels("strength", "Strength", "3:00", "8:00", "II"),
         ...levels("weakness", "Weakness", "1:30", "4:00"), ["decay", "Decay"], ...levels("turtle_master", "the Turtle Master", "0:20", "0:40", "II"),
-        ...levels("slow_falling", "Slow Falling", "1:30", "4:00"), ["slowness", "Slowness IV"], ["wind_charging", "Wind Charging"], ["weaving", "Weaving"], ["oozing", "Oozing"], ["infestation", "Infestation"]
+        ...levels("slow_falling", "Slow Falling", "1:30", "4:00"), ["slowness", "Slowness", " IV"], ["wind_charging", "Wind Charging"], ["weaving", "Weaving"], ["oozing", "Oozing"], ["infestation", "Infestation"]
     ];
     const ENCHANTMENTS = ["Protection", "Fire Protection", "Feather Falling", "Blast Protection", "Projectile Protection", "Thorns", "Respiration", "Depth Strider", "Aqua Affinity",
         "Sharpness", "Smite", "Bane of Arthropods", "Knockback", "Fire Aspect", "Looting", "Efficiency", "Silk Touch", "Unbreaking", "Fortune", "Power", "Punch", "Flame", "Infinity",
@@ -38,13 +39,15 @@
     const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 
     function levels(effect, name, short, long, strong) {
-        const list = [[effect, `${name} (${short})`], [effect, `${name} (${long})`]];
-        return strong ? [...list, [effect, `${name} ${strong}`]] : list;
+        const list = [[effect, name, ` (${short})`], [effect, name, ` (${long})`]];
+        return strong ? [...list, [effect, name, ` ${strong}`]] : list;
     }
 
     const plainId = (name) => String(name ?? "").replace(/^minecraft:/, "");
 
-    function nameOf(id) {
+    const nameOf = (id) => named(englishNameOf(id));
+
+    function englishNameOf(id) {
         return App.game.names[id] ?? id.split("_").map((word) => (/^(of|on|a|the|with|and)$/.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1))).join(" ");
     }
 
@@ -52,9 +55,12 @@
         return ONE.test(id) ? 1 : SIXTEEN.test(id) ? 16 : 64;
     }
 
-    // details are the things that make two items with the same id different, like a custom name.
-    function item(id, { name = nameOf(id), icon = id, details = [], customName = "", inside = [] } = {}) {
-        const key = [id, name, customName, ...details, ...inside.map((entry) => `${entry.slot}:${entry.count}${entry.item.key}`)].join("|");
+    // Runs describe twice: for the page, and in English for the key.
+    const inBoth = (describe) => ({ ...describe(), english: App.inEnglish(describe) });
+
+    // details are the things that make two items with the same id different. The key is what gets saved in the browser, so it's the same in every language.
+    function item(id, { name = nameOf(id), icon = id, details = [], customName = "", inside = [], english = {} } = {}) {
+        const key = [id, english.name ?? englishNameOf(id), customName, ...(english.details ?? []), ...inside.map((entry) => `${entry.slot}:${entry.count}${entry.item.key}`)].join("|");
         return { id, name, icon, details, customName, inside, max: maxStack(id), key };
     }
 
@@ -123,13 +129,16 @@
         return [main, ...partsOf(id, states, data)];
     }
 
+    const bedName = (color) => named(`${englishNameOf(color)} Bed`);
+    const bannerName = (color) => named(`${englishNameOf(color)} Banner`);
+
     function itemOfBlock(id, data) {
         const itemId = idOfBlock(id);
         if (itemId === "bed")
-            return item("bed", { name: `${nameOf(BED_COLORS[data?.color ?? 14] ?? "red")} Bed` });
+            return item("bed", inBoth(() => ({ name: bedName(BED_COLORS[data?.color ?? 14] ?? "red") })));
         if (itemId === "banner") {
-            const colorName = nameOf(BED_COLORS[15 - (data?.Base ?? 0)] ?? "white");
-            return item("banner", { name: `${colorName} Banner`, details: data?.Patterns?.length ? [`${data.Patterns.length} pattern${data.Patterns.length === 1 ? "" : "s"}`] : [] });
+            const patterns = data?.Patterns?.length;
+            return item("banner", inBoth(() => ({ name: bannerName(BED_COLORS[15 - (data?.Base ?? 0)] ?? "white"), details: patterns ? [tn(patterns, "{n} pattern", "{n} patterns")] : [] })));
         }
         const candleCake = /^(?:(.*)_)?candle_cake$/.exec(itemId);
         return candleCake ? item("cake") : item(itemId);
@@ -166,32 +175,38 @@
         const block = saved.Block?.name ? App.upgradeBlock(saved.Block.name, saved.Block.states) : null;
         if (block && !App.game.itemSet.has(id))
             id = idOfBlock(block.id);
-        const details = [];
-        let icon = id;
-        let name = nameOf(id);
         const damage = saved.Damage ?? 0;
         const potion = POTIONS[id === "arrow" ? damage - 1 : damage];
+        const isPotion = /^(potion|splash_potion|lingering_potion)$/.test(id);
+        const icon = potion && (isPotion || id === "arrow" && damage > 0) ? `${id}:${potion[0]}` : id;
+        const inside = itemsFromFile(tag.Items ?? tag.storage_item_component_content);
+        return item(id, { ...inBoth(() => ({ name: nameOfSaved(id, damage, potion), details: detailsOf(tag) })), icon, customName: App.plainText(tag.display?.Name ?? ""), inside });
+    }
+
+    function nameOfSaved(id, damage, potion) {
         if (/^(potion|splash_potion|lingering_potion)$/.test(id) && potion) {
             const kind = { potion: "", splash_potion: "Splash ", lingering_potion: "Lingering " }[id];
-            name = damage < 5 ? `${kind}${potion[1]}` : `${kind}Potion of ${potion[1]}`;
-            icon = `${id}:${potion[0]}`;
-        } else if (id === "arrow" && damage > 0 && potion) {
-            name = `Arrow of ${potion[1]}`;
-            icon = `arrow:${potion[0]}`;
-        } else if (id === "bed")
-            name = `${nameOf(BED_COLORS[damage] ?? "white")} Bed`;
-        else if (id === "banner")
-            name = `${nameOf(BED_COLORS[15 - damage] ?? "white")} Banner`;
+            return named(damage < 5 ? `${kind}${potion[1]}` : `${kind}Potion of ${potion[1]}`) + (potion[2] ?? "");
+        }
+        if (id === "arrow" && damage > 0 && potion)
+            return named(`Arrow of ${potion[1]}`) + (potion[2] ?? "");
+        if (id === "bed")
+            return bedName(BED_COLORS[damage] ?? "white");
+        return id === "banner" ? bannerName(BED_COLORS[15 - damage] ?? "white") : nameOf(id);
+    }
+
+    // What makes this one different from others with the same name.
+    function detailsOf(tag) {
+        const details = [];
         for (const enchantment of tag.ench ?? tag.StoredEnchantments ?? [])
-            details.push(`${ENCHANTMENTS[enchantment.id] ?? `Enchantment ${enchantment.id}`} ${romanOf(enchantment.lvl)}`);
+            details.push(`${named(ENCHANTMENTS[enchantment.id] ?? `Enchantment ${enchantment.id}`)} ${romanOf(enchantment.lvl)}`);
         if (tag.Damage > 0)
-            details.push(`used, ${tag.Damage} durability gone`);
+            details.push(t("used, {n} durability gone", { n: String(tag.Damage) }));
         if (tag.title)
-            details.push(`titled "${tag.title}"`);
+            details.push(t("titled \"{title}\"", { title: tag.title }));
         if (tag.Trim?.Pattern)
-            details.push(`${nameOf(plainId(tag.Trim.Pattern))} trim, ${nameOf(plainId(tag.Trim.Material))}`);
-        const inside = itemsFromFile(tag.Items ?? tag.storage_item_component_content);
-        return item(id, { name, icon, details, customName: App.plainText(tag.display?.Name ?? ""), inside });
+            details.push(`${App.isEnglish() ? `${nameOf(plainId(tag.Trim.Pattern))} trim` : named(`${englishNameOf(plainId(tag.Trim.Pattern))} Trim`)}, ${nameOf(plainId(tag.Trim.Material))}`);
+        return details;
     }
 
     function itemsFromFile(list, firstSlot = 0) {
@@ -203,18 +218,18 @@
     // Minecraft writes colours as § and a letter.
     const plainText = (text) => String(text).replace(/§./g, "").trim();
 
-    function inStacks(count, max) {
-        const stacks = Math.floor(count / max);
-        const rest = count % max;
+    function inStacks(amount, max) {
+        const stacks = Math.floor(amount / max);
+        const rest = amount % max;
         if (max === 1 || stacks === 0)
             return "";
-        return `${stacks} stack${stacks === 1 ? "" : "s"}${rest ? ` + ${rest}` : ""}`;
+        return `${tn(stacks, "{n} stack", "{n} stacks")}${rest ? ` + ${rest}` : ""}`;
     }
 
-    function inShulkers(count, max) {
-        const stacks = Math.ceil(count / max);
-        return stacks < 27 ? "" : `${(stacks / 27).toFixed(1).replace(".0", "")} shulker boxes`;
+    function inShulkers(amount, max) {
+        const stacks = Math.ceil(amount / max);
+        return stacks < 27 ? "" : t("{n} shulker boxes", { n: count(Math.round(stacks / 2.7) / 10) });
     }
 
-    Object.assign(App, { item, itemsForBlock, itemsFromFile, itemFromFile, idOfBlock, nameOf, maxStack, plainId, plainText, inStacks, inShulkers, isSecondHalf, secondHalfOf, CREATIVE_ONLY, SAVING_BLOCK, NO_ITEM });
+    Object.assign(App, { ENCHANTMENTS, item, itemsForBlock, itemsFromFile, itemFromFile, idOfBlock, nameOf, englishNameOf, maxStack, plainId, plainText, inStacks, inShulkers, isSecondHalf, secondHalfOf, CREATIVE_ONLY, SAVING_BLOCK, NO_ITEM });
 })();

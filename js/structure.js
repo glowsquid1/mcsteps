@@ -67,18 +67,18 @@
         const size = root.size && Array.from(root.size);
         const inside = root.structure;
         if (size?.length !== 3 || !inside || typeof inside !== "object")
-            throw new FileProblem("This is a Minecraft file, but not a structure. Pick a .mcstructure file that was exported from a structure block.");
+            throw new FileProblem(App.t("This is a Minecraft file, but not a structure. Pick a .mcstructure file that was exported from a structure block."));
         if (size.some((length) => !Number.isInteger(length) || length < 1))
-            throw new FileProblem("This structure has no size, so there is nothing to build.");
+            throw new FileProblem(App.t("This structure has no size, so there is nothing to build."));
         const volume = size[0] * size[1] * size[2];
         if (volume > MAX_CELLS)
-            throw new FileProblem(`This structure is ${size.join(" x ")} blocks. That's too big for this site. Save it in smaller pieces.`);
+            throw new FileProblem(App.t("This structure is {size} blocks. That's too big for this site. Save it in smaller pieces.", { size: size.join(" x ") }));
         const palette = inside.palette?.default ?? Object.values(inside.palette ?? {})[0];
         const layers = inside.block_indices;
         if (!palette?.block_palette || !layers?.[0])
-            throw new FileProblem("There are no blocks saved in this file. It may have been saved with only entities.");
+            throw new FileProblem(App.t("There are no blocks saved in this file. It may have been saved with only entities."));
         if (layers[0].length !== volume)
-            throw new FileProblem("The blocks in this file don't match its size, so it is damaged. Export the structure again.");
+            throw new FileProblem(App.t("The blocks in this file don't match its size, so it is damaged. Export the structure again."));
         return { size, layers, palette, entities: Array.isArray(inside.entities) ? inside.entities : [] };
     }
 
@@ -134,7 +134,7 @@
             count++;
         }
         if (count > 0)
-            structure.notes.push(`${count} ${count === 1 ? "block was" : "blocks were"} being moved by a piston when this was saved. Check where ${count === 1 ? "it belongs" : "they belong"}.`);
+            structure.notes.push(App.tn(count, "{n} block was being moved by a piston when this was saved. Check where it belongs.", "{n} blocks were being moved by a piston when this was saved. Check where they belong."));
     }
 
     function placeEntity(entity, { origin }) {

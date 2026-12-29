@@ -180,7 +180,7 @@
         }));
     }
 
-    const mobName = (id) => globalThis.THINGS.names[id] ?? App.nameOf(id);
+    const mobName = (id) => App.named(globalThis.THINGS.names[id] ?? App.englishNameOf(id));
 
     // The names to write in a picture: of animals and mobs, and of what has no shape of its own. What stands in the same spot shares one line.
     function namesOf(things) {

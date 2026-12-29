@@ -6,4 +6,5 @@ These belong to Mojang, (c) Mojang AB, all rights reserved. The MIT license in `
 - `data/things.js`: the pictures of minecarts, boats, armor stands and end crystals (from Minecraft: Java Edition), and the names and sizes of animals and mobs (from bedrock-samples)
 - `data/mobs.js`: the shapes and pictures of animals and mobs (from Minecraft for Windows)
 - `data/game-data.js`: the block and item names (from [bedrock-samples](https://github.com/Mojang/bedrock-samples)). The block shapes in the same file come from Construct.
+- `data/names/`: the names of blocks, items, animals and mobs in other languages (from Minecraft for Windows)
 - `css/official/`: the menu pictures (also in bedrock-samples) and the two fonts in `fonts.css` (from Minecraft for Windows)

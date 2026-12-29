@@ -1,20 +1,22 @@
 // Opening a file, the tabs, and what happens when something goes wrong.
 (function () {
     const App = globalThis.App ??= {};
-    const { make, count, many } = App;
-    const TABS = [["materials", "Materials", App.MaterialsPage], ["containers", "Containers", App.ContainersPage], ["guide", "Guide", App.GuidePage], ["view", "3D view", App.ViewPage]];
+    const { make, count, t, tn, later } = App;
+    const TABS = [["materials", later("Materials"), App.MaterialsPage], ["containers", later("Containers"), App.ContainersPage], ["guide", later("Guide"), App.GuidePage], ["view", later("3D view"), App.ViewPage]];
 
     const page = document.getElementById("page");
     const picker = document.getElementById("picker");
     const fileName = document.getElementById("file-name");
     const openOther = document.getElementById("open-other");
     const themeButton = document.getElementById("theme");
+    const languagePicker = document.getElementById("language");
     const backupPicker = document.getElementById("backup-picker");
     const START_TITLE = "MC Steps";
-    const EXAMPLE_NAME = "Example workshop.mcstructure";
     let tools;
     let build;
     let current;
+    // The file of the open build. Another language reads it again, because names are part of everything in a build.
+    let opened;
 
     // The colours for the pictures come from the stylesheet, so they follow the light or dark look.
     App.colors = () => {
@@ -28,6 +30,7 @@
     };
 
     async function start() {
+        await speak(App.savedLanguage());
         const [itemAtlas, blockAtlas, thingAtlas] = await Promise.all([App.loadImage(globalThis.ITEM_ATLAS), App.loadImage(globalThis.BLOCK_ATLAS), App.loadImage(globalThis.THINGS.atlas), App.loadGameData(globalThis.GAME_DATA)]);
         let renderer;
         try {
@@ -45,14 +48,14 @@
         document.title = START_TITLE;
         const recent = make("div", {});
         page.replaceChildren(make("section", { className: "start" },
-            make("h1", {}, "Build any .mcstructure in survival"),
-            make("p", {}, "Open the file and get a list of every item you need, what goes in every chest, barrel and hopper, and a guide that shows where every block goes, layer by layer."),
-            problem && make("div", { className: "problem", role: "alert" }, make("h2", {}, "That file didn't open"), make("p", {}, problem)),
-            make("button", { type: "button", className: "drop", onclick: () => picker.click() }, make("strong", {}, "Choose a .mcstructure file"), make("span", {}, "or drop it anywhere on this page")),
-            make("p", { className: "example" }, "No file yet? ", make("button", { type: "button", className: "link", onclick: openExample }, "Try an example: a small workshop")),
+            make("h1", {}, t("Build any .mcstructure in survival")),
+            make("p", {}, t("Open the file and get a list of every item you need, what goes in every chest, barrel and hopper, and a guide that shows where every block goes, layer by layer.")),
+            problem && make("div", { className: "problem", role: "alert" }, make("h2", {}, t("That file didn't open")), make("p", {}, problem)),
+            make("button", { type: "button", className: "drop", onclick: () => picker.click() }, make("strong", {}, t("Choose a .mcstructure file")), make("span", {}, t("or drop it anywhere on this page"))),
+            make("p", { className: "example" }, t("No file yet?"), " ", make("button", { type: "button", className: "link", onclick: () => openExample() }, t("Try an example: a small workshop"))),
             recent,
-            make("h2", {}, "Where do I get one?"),
-            make("p", {}, "Download one from a build's maker, or save your own: in Minecraft Bedrock on a computer, put a structure block next to the build, set it to Save, pick the size and press Export.")));
+            make("h2", {}, t("Where do I get one?")),
+            make("p", {}, t("Download one from a build's maker, or save your own: in Minecraft Bedrock on a computer, put a structure block next to the build, set it to Save, pick the size and press Export."))));
         fillRecent(recent);
     }
 
@@ -63,15 +66,15 @@
             holder.replaceChildren();
             return;
         }
-        holder.replaceChildren(make("h2", {}, "Go on with a build"), make("ul", { className: "recent" }, builds.map(({ key, name, fileName: file, steps, bytes, opened }) => {
+        holder.replaceChildren(make("h2", {}, t("Go on with a build")), make("ul", { className: "recent" }, builds.map(({ key, name, fileName: file, steps, bytes, opened }) => {
             const done = Math.min(steps, new App.Progress(key).saved.done.length);
-            const day = new Date(opened).toLocaleDateString("en-US", { month: "long", day: "numeric" });
-            return make("li", {}, make("button", { type: "button", className: "recent-open", onclick: () => openBytes(file, () => bytes) }, make("strong", {}, name), make("span", { className: "quiet" }, `${count(done)} of ${many(steps, "step")} done, last opened ${day}`)),
-                make("button", { type: "button", className: "button small", "aria-label": `Remove ${name} from this list`, onclick: async () => { await App.recent.remove(key); fillRecent(holder); } }, "Remove"));
-        })), make("p", { className: "quiet" }, "Kept in this browser, on this device. Removing one keeps its ticks for when you open the file again."));
+            const day = new Date(opened).toLocaleDateString(App.isEnglish() ? "en-US" : App.languageCode(), { month: "long", day: "numeric" });
+            return make("li", {}, make("button", { type: "button", className: "recent-open", onclick: () => openBytes(file, () => bytes) }, make("strong", {}, name), make("span", { className: "quiet" }, tn(steps, "{done} of {n} step done, last opened {day}", "{done} of {n} steps done, last opened {day}", { done: count(done), day }))),
+                make("button", { type: "button", className: "button small", "aria-label": t("Remove {name} from this list", { name }), onclick: async () => { await App.recent.remove(key); fillRecent(holder); } }, t("Remove")));
+        })), make("p", { className: "quiet" }, t("Kept in this browser, on this device. Removing one keeps its ticks for when you open the file again.")));
     }
 
-    const openExample = () => openBytes(EXAMPLE_NAME, () => Uint8Array.from(atob(globalThis.EXAMPLE_BUILD), (letter) => letter.charCodeAt(0)), true);
+    const openExample = (isAgain = false) => openBytes(`${t("Example workshop")}.mcstructure`, () => Uint8Array.from(atob(globalThis.EXAMPLE_BUILD), (letter) => letter.charCodeAt(0)), true, isAgain);
 
     async function open(file) {
         if (!/\.json$/i.test(file.name)) {
@@ -81,35 +84,37 @@
         if (build)
             await loadBackup(file);
         else if (tools)
-            showStart(`${file.name} looks like a backup of your progress. Open the .mcstructure file first, then load the backup under "Save or move my progress".`);
+            showStart(t("{file} looks like a backup of your progress. Open the .mcstructure file first, then load the backup under \"Save or move my progress\".", { file: file.name }));
     }
 
-    async function openBytes(name, read, isExample = false) {
+    async function openBytes(name, read, isExample = false, isAgain = false) {
         if (!tools)
             return;
         closeBuild();
-        const status = make("p", { className: "working", role: "status" }, `Opening ${name}...`);
+        const status = make("p", { className: "working", role: "status" }, t("Opening {name}...", { name }));
         page.replaceChildren(status);
         const say = async (text) => {
             status.textContent = `${text}...`;
             await new Promise((resolve) => setTimeout(resolve, 20));
         };
         try {
-            await say("Reading the file");
+            await say(t("Reading the file"));
             const bytes = await read();
             build = await App.Build.open(bytes, name, { ...tools, say });
-            if (!isExample)
+            opened = { name, bytes, isExample };
+            if (!isExample && !isAgain)
                 App.recent.add({ key: build.key, name: build.structure.name, fileName: name, steps: build.plan.steps.length, bytes });
         } catch (error) {
             if (!(error instanceof App.FileProblem))
                 console.error(error);
-            showStart(error instanceof App.FileProblem ? `${name}: ${error.message}` : `${name} has something in it that this site doesn't understand (${error.message}).`);
+            showStart(error instanceof App.FileProblem ? `${name}: ${error.message}` : t("{name} has something in it that this site doesn't understand ({problem}).", { name, problem: error.message }));
             return;
         }
         openOther.hidden = false;
         fileName.textContent = build.structure.name;
         document.title = `${build.structure.name} - MC Steps`;
-        App.countEvent?.(isExample ? "Opened the example" : "Opened a build");
+        if (!isAgain)
+            App.countEvent?.(isExample ? "Opened the example" : "Opened a build");
         showBuild();
     }
 
@@ -124,10 +129,11 @@
         const { structure, plan, materials } = build;
         const [width, height, depth] = structure.size;
         const total = structure.cells.reduce((sum, _, cell) => sum + (plan.stepOf[cell] >= 0 && !App.isLiquid(structure.blockAt(cell).id)), 0);
-        const facts = [`${width} wide (west to east), ${depth} long (north to south), ${height} high`, many(total, "block"), `${App.countedKinds(build.filledContainers()) || "nothing"} to fill`, many(plan.steps.length, "step")];
+        const facts = [t("{width} wide (west to east), {depth} long (north to south), {height} high", { width, depth, height }), tn(total, "{n} block", "{n} blocks"),
+            build.filledContainers().length ? t("{kinds} to fill", { kinds: App.countedKinds(build.filledContainers()) }) : t("nothing to fill"), tn(plan.steps.length, "{n} step", "{n} steps")];
         const body = make("div", { id: "tab-body", role: "tabpanel" });
-        const tabs = TABS.map(([id, name]) => make("button", { type: "button", role: "tab", id: `tab-${id}`, "aria-controls": "tab-body", onclick: () => go(id) }, name));
-        const bar = make("div", { className: "tabs", role: "tablist", "aria-label": "Parts of the guide" }, tabs);
+        const tabs = TABS.map(([id, name]) => make("button", { type: "button", role: "tab", id: `tab-${id}`, "aria-controls": "tab-body", onclick: () => go(id) }, t(name)));
+        const bar = make("div", { className: "tabs", role: "tablist", "aria-label": t("Parts of the guide") }, tabs);
         bar.addEventListener("keydown", (event) => {
             const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
             if (!by)
@@ -164,7 +170,7 @@
         refresh = () => go(build.progress.saved.tab);
         go(TABS.some(([id]) => id === build.progress.saved.tab) ? build.progress.saved.tab : "materials");
         if (materials.build.length === 0)
-            body.prepend(make("p", { className: "problem" }, "There are no blocks in this structure, only air."));
+            body.prepend(make("p", { className: "problem" }, t("There are no blocks in this structure, only air.")));
     }
 
     let refresh = () => {};
@@ -172,21 +178,21 @@
     // A warning when the browser can't keep the ticks, and the backup file.
     function savePart() {
         const { progress } = build;
-        const saveButton = (className) => make("button", { type: "button", className, onclick: saveBackup }, "Save a backup file");
+        const saveButton = (className) => make("button", { type: "button", className, onclick: saveBackup }, t("Save a backup file"));
         const warning = make("div", { className: "problem", role: "alert" });
         const isShown = () => warning.childElementCount > 0;
         progress.onSave = () => {
             if (progress.cannotSave && !isShown()) {
-                warning.append(make("h2", {}, "Your progress isn't being saved"), make("p", {}, "This browser doesn't let the site keep your ticks. That happens in private windows, or when its storage is full or blocked. Save a backup file before you close this page."), saveButton("button"));
+                warning.append(make("h2", {}, t("Your progress isn't being saved")), make("p", {}, t("This browser doesn't let the site keep your ticks. That happens in private windows, or when its storage is full or blocked. Save a backup file before you close this page.")), saveButton("button"));
             } else if (!progress.cannotSave && isShown())
                 warning.replaceChildren();
             warning.hidden = !isShown();
         };
         warning.hidden = true;
         backupNote = make("p", { role: "status" });
-        const element = make("details", { className: "corner saving" }, make("summary", {}, "Save or move my progress"),
-            make("div", { className: "panel" }, make("p", {}, "Your ticks are kept in this browser, on this device. A backup file keeps them safe, or takes them to another device: open the same .mcstructure file there, then load the backup."),
-                make("div", { className: "corner-inputs" }, saveButton("button"), make("button", { type: "button", className: "button", onclick: () => backupPicker.click() }, "Load a backup file")), backupNote));
+        const element = make("details", { className: "corner saving" }, make("summary", {}, t("Save or move my progress")),
+            make("div", { className: "panel" }, make("p", {}, t("Your ticks are kept in this browser, on this device. A backup file keeps them safe, or takes them to another device: open the same .mcstructure file there, then load the backup.")),
+                make("div", { className: "corner-inputs" }, saveButton("button"), make("button", { type: "button", className: "button", onclick: () => backupPicker.click() }, t("Load a backup file"))), backupNote));
         return { element, warning };
     }
 
@@ -205,45 +211,69 @@
             backupNote.closest("details").open = true;
             backupNote.scrollIntoView({ block: "nearest" });
         };
-        const opened = build;
+        const before = build;
         try {
             const text = await file.text();
-            if (build !== opened)
+            if (build !== before)
                 return;
             const { progress } = build;
             const saved = progress.readBackup(text);
             const known = new Set(build.plan.steps.map(({ id }) => id));
-            const doneIn = ({ done }) => many(done.filter((id) => known.has(id)).length, "step");
-            if (progress.isStarted && !confirm(`Replace your progress here (${doneIn(progress.saved)} done) with the backup (${doneIn(saved)} done)?`))
+            const doneIn = ({ done }) => count(done.filter((id) => known.has(id)).length);
+            if (progress.isStarted && !confirm(t("Replace your progress here (steps done: {here}) with the backup (steps done: {there})?", { here: doneIn(progress.saved), there: doneIn(saved) })))
                 return;
             progress.change(saved);
             showBuild();
-            say(`Backup loaded: ${doneIn(saved)} done.`);
+            say(t("Backup loaded. Steps done: {n}.", { n: doneIn(saved) }));
         } catch (error) {
-            say(error instanceof App.FileProblem ? error.message : `That file couldn't be read (${error.message}).`);
+            say(error instanceof App.FileProblem ? error.message : t("That file couldn't be read ({problem}).", { problem: error.message }));
         }
     }
 
     function cornerForm() {
         const { structure, progress } = build;
         const saved = progress.saved.corner;
-        const inputs = ["X", "Y", "Z"].map((axis, i) => make("input", { type: "number", step: 1, "aria-label": `${axis} of the corner`, placeholder: axis, value: saved ? saved[i] : "" }));
+        const inputs = ["X", "Y", "Z"].map((axis, i) => make("input", { type: "number", step: 1, "aria-label": t("{axis} of the corner", { axis }), placeholder: axis, value: saved ? saved[i] : "" }));
         const apply = (corner) => {
             progress.change({ corner });
             inputs.forEach((input, i) => { input.value = corner ? corner[i] : ""; });
             refresh();
         };
-        return make("details", { className: "corner" }, make("summary", {}, "Show the coordinates of my own world"),
+        return make("details", { className: "corner" }, make("summary", {}, t("Show the coordinates of my own world")),
             make("form", { onsubmit: (event) => { event.preventDefault(); apply(inputs.map((input) => Math.round(Number(input.value) || 0))); } },
-                make("p", {}, "Stand where the lowest north-west corner of the build comes and type your position. Every place in the lists and maps then uses those numbers. Without it, the corner is 0, 0, 0."),
-                make("div", { className: "corner-inputs" }, inputs, make("button", { type: "submit", className: "button" }, "Use this corner"),
-                    make("button", { type: "button", className: "button", onclick: () => apply([...structure.origin]) }, `Use the spot it was saved from (${structure.origin.join(", ")})`),
-                    make("button", { type: "button", className: "button", onclick: () => apply(null) }, "Back to 0, 0, 0"))));
+                make("p", {}, t("Stand where the lowest north-west corner of the build comes and type your position. Every place in the lists and maps then uses those numbers. Without it, the corner is 0, 0, 0.")),
+                make("div", { className: "corner-inputs" }, inputs, make("button", { type: "submit", className: "button" }, t("Use this corner")),
+                    make("button", { type: "button", className: "button", onclick: () => apply([...structure.origin]) }, t("Use the spot it was saved from ({place})", { place: structure.origin.join(", ") })),
+                    make("button", { type: "button", className: "button", onclick: () => apply(null) }, t("Back to 0, 0, 0")))));
     }
+
+    // Changes the language of everything on the page that's always there. Without its file the page stays as it was.
+    async function speak(code) {
+        await App.setLanguage(code).catch((error) => console.warn(error.message));
+        languagePicker.value = App.languageCode();
+        languagePicker.setAttribute("aria-label", t("Language"));
+        nameTheme();
+    }
+
+    languagePicker.append(...App.LANGUAGES.map(([code, name]) => make("option", { value: code, lang: code }, name)));
+    languagePicker.addEventListener("change", async () => {
+        const before = App.languageCode();
+        await speak(languagePicker.value);
+        if (!tools || App.languageCode() === before)
+            return;
+        if (!build)
+            showStart();
+        else if (opened.isExample)
+            openExample(true);
+        else
+            openBytes(opened.name, () => opened.bytes, false, true);
+    });
+
+    const nameTheme = () => { themeButton.textContent = document.documentElement.dataset.theme === "dark" ? t("Light look") : t("Dark look"); };
 
     function setTheme(theme) {
         document.documentElement.dataset.theme = theme;
-        themeButton.textContent = theme === "dark" ? "Light look" : "Dark look";
+        nameTheme();
         try {
             localStorage.setItem("structure-guide:theme", theme);
         } catch { /* Then it just isn't remembered. */ }
@@ -292,6 +322,6 @@
     App.openFile = open;
     start().catch((error) => {
         console.error(error);
-        page.replaceChildren(make("div", { className: "problem", role: "alert" }, make("h2", {}, "The page couldn't start"), make("p", {}, `${error.message.replace(/\.$/, "")}. Check that the data folder is next to index.html, and use an up-to-date browser.`)));
+        page.replaceChildren(make("div", { className: "problem", role: "alert" }, make("h2", {}, t("The page couldn't start")), make("p", {}, `${error.message.replace(/\.$/, "")}. ${t("Check that the data folder is next to index.html, and use an up-to-date browser.")}`)));
     });
 })();

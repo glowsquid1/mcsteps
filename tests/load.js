@@ -4,7 +4,7 @@ const path = require("path");
 const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
-const SCRIPTS = ["nbt", "gamedata", "double-chest", "oldblocks", "structure", "neighbors", "items", "blocks", "containers", "materials", "power", "reach", "access", "plan", "packing", "render", "mobs", "things", "build", "progress"];
+const SCRIPTS = ["language", "nbt", "gamedata", "double-chest", "oldblocks", "structure", "neighbors", "items", "blocks", "containers", "materials", "power", "reach", "access", "plan", "packing", "render", "mobs", "things", "build", "progress"];
 
 async function loadApp() {
     globalThis.window = globalThis;

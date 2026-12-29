@@ -69,7 +69,7 @@ body {
 }
 
 body.is-dragging::after {
-    content: "Drop it to open";
+    content: var(--drop-text, "Drop it to open");
     position: fixed;
     inset: 0;
     z-index: 5;
@@ -394,6 +394,11 @@ main { padding-top: clamp(2.25rem, 5vw, 3rem); }
 .button.main:active:not(:disabled) { border-image-source: url("official/button_borderless_darkpressed.png"); }
 .button[aria-pressed="true"], .button[aria-pressed="true"]:hover:not(:disabled) { background: none; border-image-source: url("official/button_borderless_darkpressed.png"); color: #ffffff; }
 
+.language { position: relative; display: flex; }
+.language::after { content: "\25BC"; position: absolute; right: 0.9rem; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--button-text); pointer-events: none; }
+select.button { appearance: none; font-size: inherit; padding-right: 2.2rem; cursor: pointer; }
+select.button option { background: var(--sheet); color: var(--text); }
+
 /* Text boxes, ticks, switches and sliders */
 input[type="search"], input[type="number"] { background: none; color: #ffffff; border: 4px solid transparent; border-radius: 0; border-image: url("official/edit_box_indent.png") 2 fill / 4px; }
 input[type="search"]:hover, input[type="number"]:hover { border-image-source: url("official/edit_box_indent_hover.png"); }
@@ -439,6 +444,13 @@ input[type="range"]:hover::-moz-range-thumb { border-image-source: url("official
 .slot-grid { gap: 0; }
 .slot { background: none; border: 2px solid transparent; border-image: url("official/cell_image.png") 2 fill / 2px; }
 .slot:hover { background: none; box-shadow: inset 0 0 0 40px #ffffff66; }
+/* A plus on a shulker box that has things inside. */
+.slot.is-packed { cursor: pointer; }
+.slot.is-packed::after { content: "+"; position: absolute; left: 3px; top: 0; font: 20px/1 Mojangles, sans-serif; color: #80ff20; text-shadow: 2px 2px 0 #1f3f08; pointer-events: none; }
+.inside > summary { display: flex; align-items: center; gap: 0.5rem; }
+.inside > summary::before { content: "\25B6"; font-size: 12px; }
+.inside[open] > summary::before { content: "\25BC"; }
+.inside > summary .icon { width: 28px; height: 28px; flex: none; }
 .slot-count { right: 0; bottom: 0; font: 16px/1 Mojangles, sans-serif; text-shadow: 2px 2px 0 #3f3f3f; }
 
 /* The step number is your level: experience green with a black edge. One pixel of these letters is a tenth of the font size, and an edge that thick fills the gaps in the digits evenly. */

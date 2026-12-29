@@ -110,9 +110,9 @@
                 backup = JSON.parse(text);
             } catch { /* Handled below, like any other wrong file. */ }
             if (backup?.kind !== BACKUP_KIND || !isPlain(backup.progress))
-                throw new App.FileProblem("This isn't a backup from this site.");
+                throw new App.FileProblem(App.t("This isn't a backup from this site."));
             if (backup.file !== this.fileKey)
-                throw new App.FileProblem(`This backup belongs to another file${typeof backup.build === "string" ? `, "${backup.build}"` : ""}. Open that .mcstructure file first.`);
+                throw new App.FileProblem(App.t("This backup belongs to another file, \"{name}\". Open that .mcstructure file first.", { name: String(backup.build ?? "?") }));
             return cleaned(backup.progress);
         }
     }
