@@ -7,7 +7,6 @@
     const LEAVE_WAIT = 60000;
     if (!/^(www\.)?mcsteps\.com$/.test(location.hostname))
         return;
-    document.getElementById("visits-info").hidden = false;
 
     // The site asked about Google Analytics for a short while. This clears what that left behind.
     try {
