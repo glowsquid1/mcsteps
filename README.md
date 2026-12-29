@@ -1,0 +1,24 @@
+# MC Steps
+
+Opens a Minecraft Bedrock `.mcstructure` file and shows three things: every item you need, what goes in every container, and a guide that shows step by step where each block goes.
+
+## Open it
+
+Go to [mcsteps.com](https://mcsteps.com), or download this project and double-click `index.html`. Then drop your file on the page. Nothing has to be installed, and your file stays on your computer.
+
+What you tick off is remembered per file, in the browser you use. The last five builds are kept there too, so you can go on with one click. "Save or move my progress" makes a backup file, for safety or for another device.
+
+## Folders
+
+- `js/`: the site. `structure.js` reads the file, `items.js` turns blocks into items, `plan.js` decides the order, `reach.js` checks if a player can get to a spot, `access.js` changes the order so every step can be done, `see-through.js` fades the rest of the build when it hides the blocks of a step, `power.js` works out when each part of the redstone has power, `packing.js` splits the build into trips that fit in the inventory, `progress.js` and `recent.js` remember things, `render.js` and `map.js` draw the pictures, and the files ending in `-page.js` are the tabs.
+- `data/`: block shapes, names and pictures. `python tools/build_data.py` makes them again. That is only needed when Minecraft adds blocks. `example.js` is the small example build, made by `node tools/make_example.js`.
+- `tests/`: `node tests/run.js` checks tiny builds with known answers. Add the path of a `.mcstructure` file to check that one too.
+
+## License and credits
+
+- Made by [glowsquid1](https://github.com/glowsquid1).
+- The code of this site is under the MIT license (`LICENSE`). Mojang's files in it are not.
+- Block shapes and the block texture sheet come from [Construct](https://github.com/ForestOfLight/Construct) by ForestOfLight, MIT license (`licenses/Construct-LICENSE.txt`).
+- The block, item and menu pictures, the names and the fonts belong to Mojang. `licenses/Mojang-NOTICE.md` lists the files.
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.

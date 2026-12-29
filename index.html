@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MC Steps</title>
+    <meta name="description" content="Opens a Bedrock .mcstructure file and shows the materials, the containers and a step-by-step building guide.">
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+    <header class="top">
+        <p class="brand">MC Steps</p>
+        <p class="file-name" id="file-name"></p>
+        <div class="top-buttons">
+            <button type="button" class="button" id="open-other" hidden>Open another build</button>
+            <button type="button" class="button" id="theme">Dark</button>
+        </div>
+    </header>
+    <main id="page"><p class="working">Starting...</p></main>
+    <input type="file" id="picker" accept=".mcstructure" class="hidden-input" tabindex="-1" aria-hidden="true">
+    <input type="file" id="backup-picker" accept=".json,application/json" class="hidden-input" tabindex="-1" aria-hidden="true">
+    <footer class="credits">
+        <p>Made by <a href="https://github.com/glowsquid1" rel="noreferrer">glowsquid1</a>.</p>
+        <p>Your file stays on this device. Nothing is uploaded.</p>
+        <p>Block shapes come from <a href="https://github.com/ForestOfLight/Construct" rel="noreferrer">Construct by ForestOfLight</a> (MIT license). The Minecraft pictures, names and fonts belong to Mojang.</p>
+        <p>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
+    </footer>
+    <noscript><p class="working">This page needs JavaScript to read your file.</p></noscript>
+    <script src="data/game-data.js"></script>
+    <script src="data/pictures.js"></script>
+    <script src="data/example.js"></script>
+    <script src="js/nbt.js"></script>
+    <script src="js/gamedata.js"></script>
+    <script src="js/double-chest.js"></script>
+    <script src="js/oldblocks.js"></script>
+    <script src="js/structure.js"></script>
+    <script src="js/neighbors.js"></script>
+    <script src="js/items.js"></script>
+    <script src="js/blocks.js"></script>
+    <script src="js/containers.js"></script>
+    <script src="js/materials.js"></script>
+    <script src="js/power.js"></script>
+    <script src="js/reach.js"></script>
+    <script src="js/access.js"></script>
+    <script src="js/plan.js"></script>
+    <script src="js/packing.js"></script>
+    <script src="js/render.js"></script>
+    <script src="js/icons.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/viewer.js"></script>
+    <script src="js/see-through.js"></script>
+    <script src="js/progress.js"></script>
+    <script src="js/recent.js"></script>
+    <script src="js/build.js"></script>
+    <script src="js/materials-page.js"></script>
+    <script src="js/containers-page.js"></script>
+    <script src="js/guide-page.js"></script>
+    <script src="js/view-page.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
