@@ -350,6 +350,8 @@ strong { color: var(--strong); }
 body { background: linear-gradient(var(--dim), var(--dim)), var(--page) url("official/dirt.png") 0 0 / 64px; image-rendering: pixelated; }
 .view, .map { image-rendering: auto; }
 .start, .facts, .credits, .working { --text: #ffffff; --quiet: #d0d0d0; --strong: #ffffff; --focus: #ffffff; color: var(--text); text-shadow: 2px 2px 0 #000000b0; }
+/* Grey, but still readable: Mojang wants the notice where people can see it. */
+.credits .small-print { color: #949494; text-shadow: none; }
 .panel, .corner form, .problem, .drop, .recent { --text: var(--panel-text); --quiet: var(--panel-quiet); --strong: var(--panel-strong); --focus: var(--panel-focus); color: var(--text); text-shadow: none; }
 :focus-visible { outline-color: var(--focus); }
 
