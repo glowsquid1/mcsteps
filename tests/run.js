@@ -5,6 +5,7 @@ const path = require("path");
 const vm = require("vm");
 const { loadApp } = require("./load.js");
 const { structureFile, file, things, byte, short, float } = require("./tiny.js");
+const { stamped, PAGE } = require("../tools/stamp.js");
 
 const tests = [];
 const test = (name, run) => tests.push([name, run]);
@@ -617,6 +618,11 @@ function checkTrips(structure, { steps }, { build, fill }, room) {
     assert.deepEqual(new Map([...brought].sort()), new Map([...wanted].sort()), "the trips bring something else than the lists");
     assert.ok(fill.length === 0 || wanted.size > 0);
 }
+
+test("the page asks for the newest files (if not: node tools/stamp.js)", () => {
+    const html = fs.readFileSync(PAGE, "utf8").replace(/\r\n/g, "\n");
+    assert.ok(stamped(html) === html, "a file changed after the last stamp");
+});
 
 (async () => {
     App = await loadApp();
