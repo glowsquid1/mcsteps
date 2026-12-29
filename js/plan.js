@@ -3,13 +3,14 @@
 // It goes up layer by layer. A block waits for a later layer when there's nothing to place it against yet, or when the
 // block that holds it isn't there yet. Water waits until everything it touches is in place. Torches that are off in the
 // finished build wait until something powers the block they sit on. What gives them that power is built ahead, right after
-// the layer of the torch.
+// the layer of the torch. Observers wait until the block they look at is there, or placing that block would set them off.
 (function () {
     const App = globalThis.App ??= {};
     const DOWN = 0, UP = 1;
     const FILLS_PER_STEP = 16;
     const ROUNDS = 8;
     const AHEAD_ROUNDS = 4;
+    const OBSERVER_ROUNDS = 6;
     // More than this isn't built ahead for one torch, and a block in the air is linked to the build with at most so many others.
     const MOST_AHEAD = 80;
     const LONGEST_LINK = 12;
@@ -42,6 +43,7 @@
             this.findLateParts();
             this.onWater = this.findThingsOnWater();
             this.findHalves();
+            this.findObservers();
             this.access = new App.Access(this);
             // What is built ahead, and in which layer that happens.
             this.ahead = new Map();
@@ -112,6 +114,19 @@
             }
         }
 
+        findObservers() {
+            const holdersOf = (cell) => this.supports[this.structure.cells[cell]].map((side) => this.beside(cell, side)).filter((next) => this.role(next) !== "none");
+            this.waitsFor = App.observersThatWait(this.structure, (cell) => ["block", "machine", "attached"].includes(this.role(cell)) && !this.lateParts.has(cell), holdersOf);
+            // Observers that would hold up the build, so they go in without waiting.
+            this.hurried = new Set();
+            this.isHurrying = false;
+            this.justPlaced = new Set();
+        }
+
+        isWatching(cell) {
+            return !this.isHurrying && this.waitsFor.has(cell) && !this.hurried.has(cell) && !this.ahead.has(cell);
+        }
+
         setStage(cell, stage) {
             this.stage[cell] = stage;
             if (this.secondOf.has(cell))
@@ -150,7 +165,7 @@
                 steps = await this.makeSteps();
             }
             steps = App.renumber(await this.addLateParts(await this.access.moveFinishing(steps)));
-            return this.numberSteps(await this.access.openUp(steps));
+            return this.numberSteps(await this.access.openUp(await this.access.letMachinesWait(steps)));
         }
 
         async makeSteps() {
@@ -160,11 +175,51 @@
             return this.toSteps();
         }
 
-        // Tries the build, looks what had to wait too long for something above it, and starts that from a temporary block instead.
+        clearBlocks() {
+            this.stage.fill(-1);
+            this.stages.forEach((stage) => { stage.solid = []; });
+        }
+
+        // First an order in which no observer waits. Then the observers wait, except where that would hold up something else.
         async findBuildOrder() {
+            this.isHurrying = true;
+            await this.findBlockOrder();
+            if (this.waitsFor.size === 0)
+                return;
+            const before = this.stage.slice();
+            for (let round = 0; round < OBSERVER_ROUNDS; round++) {
+                this.isHurrying = false;
+                this.clearBlocks();
+                const stuck = await this.placeEverything();
+                const inTheWay = this.observersInTheWay(before);
+                if (inTheWay.length === 0) {
+                    this.placeStuck(stuck);
+                    return;
+                }
+                inTheWay.forEach((cell) => this.hurried.add(cell));
+            }
+            this.isHurrying = true;
+            this.clearBlocks();
+            this.placeStuck(await this.placeEverything());
+        }
+
+        // before: the layer in which everything went in when no observer waited.
+        observersInTheWay(before) {
+            const waiting = [...this.waitsFor.keys()].filter((cell) => this.isWatching(cell));
+            const tooLate = waiting.filter((cell) => this.stage[cell] < 0 || this.stage[cell] > Math.max(before[cell], before[this.waitsFor.get(cell)]));
+            if (tooLate.length)
+                return tooLate;
+            const isHeldUp = (cell) => cell >= 0 && before[cell] >= 0 && (this.stage[cell] < 0 || this.stage[cell] > Math.max(before[cell], this.layerOf(cell) + 1));
+            if (!before.some((_, cell) => isHeldUp(cell)))
+                return [];
+            const beside = waiting.filter((cell) => [0, 1, 2, 3, 4, 5].some((side) => isHeldUp(this.beside(cell, side))));
+            return beside.length ? beside : waiting;
+        }
+
+        // Tries the build, looks what had to wait too long for something above it, and starts that from a temporary block instead.
+        async findBlockOrder() {
             for (let round = 0; round < ROUNDS; round++) {
-                this.stage.fill(-1);
-                this.stages.forEach((stage) => { stage.solid = []; });
+                this.clearBlocks();
                 const stuck = await this.placeEverything();
                 const late = new Set(stuck);
                 for (let cell = 0; cell < this.structure.volume; cell++) {
@@ -176,8 +231,7 @@
                     return;
                 starts.forEach((cell) => this.needsTemporary.add(cell));
             }
-            this.stage.fill(-1);
-            this.stages.forEach((stage) => { stage.solid = []; });
+            this.clearBlocks();
             this.placeStuck(await this.placeEverything());
         }
 
@@ -227,6 +281,9 @@
 
         canPlace(cell) {
             if (this.stage[cell] >= 0 || !this.isHeld(cell))
+                return false;
+            // Not in the same step either: you'd have to know which of the two goes first.
+            if (this.isWatching(cell) && (this.stage[this.waitsFor.get(cell)] < 0 || this.justPlaced.has(this.waitsFor.get(cell))))
                 return false;
             const hangsOnSomething = this.role(cell) === "attached" && this.supports[this.structure.cells[cell]].length > 0 && !this.isLoose.has(cell);
             if (hangsOnSomething || this.needsTemporary.has(cell) || this.layerOf(cell) === 0)
@@ -292,18 +349,19 @@
             const groups = this.stages[y].solid;
             const passes = [
                 { kind: "block", here: true, roles: ["block"] }, { kind: "machine", here: true, roles: ["block", "machine"] }, { kind: "attached", here: true, roles: ["attached"] },
-                { kind: "block", here: false, roles: ["block", "machine"] }, { kind: "attached", here: false, roles: ["attached"] }
+                { kind: "machine", here: true, roles: ["machine"], watching: true },
+                { kind: "block", here: false, roles: ["block", "machine"] }, { kind: "attached", here: false, roles: ["attached"] }, { kind: "machine", here: false, roles: ["machine"], watching: true }
             ];
             let waiting = cells;
             for (let isBusy = true; isBusy && waiting.length;) {
                 isBusy = false;
-                for (const { kind, here, roles } of passes) {
-                    const candidates = new Set(waiting.filter((cell) => roles.includes(this.role(cell)) && (this.layerOf(cell) === y) === here));
+                for (const { kind, here, roles, watching = false } of passes) {
+                    const candidates = new Set(waiting.filter((cell) => roles.includes(this.role(cell)) && (this.layerOf(cell) === y) === here && (force || this.isWatching(cell) === watching)));
                     const placed = candidates.size ? this.spread(candidates, y, force) : [];
                     if (placed.length === 0)
                         continue;
                     isBusy = true;
-                    this.addGroups(groups, kind, placed);
+                    this.addGroups(groups, kind, placed, watching);
                     waiting = waiting.filter((cell) => this.stage[cell] < 0);
                 }
             }
@@ -313,11 +371,13 @@
         spread(candidates, y, force) {
             const placed = [];
             const queue = [...candidates];
+            this.justPlaced.clear();
             for (let i = 0; i < queue.length; i++) {
                 const cell = queue[i];
                 if (this.stage[cell] >= 0 || !candidates.has(cell) || !(force || this.canPlace(cell)))
                     continue;
                 this.setStage(cell, y);
+                this.justPlaced.add(cell);
                 placed.push(cell);
                 for (const half of this.secondOf.has(cell) ? [cell, this.secondOf.get(cell)] : [cell]) {
                     for (let side = 0; side < 6; side++) {
@@ -331,7 +391,7 @@
         }
 
         // One group per layer, from the top down: what hangs is built downwards.
-        addGroups(groups, kind, placed) {
+        addGroups(groups, kind, placed, watching = false) {
             const byLayer = new Map();
             for (const cell of placed) {
                 const layer = this.layerOf(cell);
@@ -341,10 +401,10 @@
             }
             for (const layer of [...byLayer.keys()].sort((a, b) => b - a)) {
                 const last = groups.at(-1);
-                if (last?.kind === kind && last.y === layer)
+                if (last?.kind === kind && last.y === layer && !watching && !last.watching)
                     last.cells.push(...byLayer.get(layer));
                 else
-                    groups.push({ kind, y: layer, cells: byLayer.get(layer) });
+                    groups.push({ kind, y: layer, cells: byLayer.get(layer), ...watching && { watching } });
             }
         }
 
@@ -461,11 +521,11 @@
             return steps;
         }
 
-        // Late parts, and what moves to where you can get to it, count on their own in the ids, so what was ticked off stays with the right step.
+        // Late parts, observers that waited, and what moves to where you can get to it, count on their own in the ids, so what was ticked off stays with the right step.
         numberSteps(steps) {
-            const counts = { late: 0, moved: 0, mobs: 0, others: 0 };
-            const groupOf = ({ isLate, kind }) => (isLate ? "late" : kind === "mobs" ? "mobs" : ["fill", "levers", "things", "close"].includes(kind) ? "moved" : "others");
-            return this.withSecondHalves(steps).map((step, i) => ({ ...step, number: i + 1, id: `${step.isLate ? "late-" : ""}${step.kind}-${step.y ?? "all"}-${counts[groupOf(step)]++}` }));
+            const counts = { late: 0, watching: 0, moved: 0, mobs: 0, others: 0 };
+            const groupOf = ({ isLate, watching, kind }) => (isLate ? "late" : watching ? "watching" : kind === "mobs" ? "mobs" : ["fill", "levers", "things", "close"].includes(kind) ? "moved" : "others");
+            return this.withSecondHalves(steps).map((step, i) => ({ ...step, number: i + 1, id: `${step.isLate ? "late-" : step.watching ? "observers-" : ""}${step.kind}-${step.y ?? "all"}-${counts[groupOf(step)]++}` }));
         }
 
         findPower(steps) {

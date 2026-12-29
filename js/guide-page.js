@@ -11,7 +11,7 @@
         block: later("Place the blocks"), machine: later("Place the machines and the blocks around them"), attached: later("Add redstone and everything that needs a block to hold it"), water: later("Pour the water"), lava: later("Pour the lava"),
         waterPlant: later("Add what stands in or on the water"), things: later("Put down the minecarts, stands and pictures"), mobs: later("Bring the animals and mobs"), levers: later("Switch on the levers"), torches: later("Add the torches that stay off"), ahead: later("Build the power for the next torches"), close: later("Close it up")
     };
-    const titleOf = (step) => (step.waitsFor === "torches" ? t("Add the redstone next to the dark torches") : step.kind === "fill" ? t("Fill the {kinds}", { kinds: App.kindNames(step.containers) }) : t(TITLES[step.kind]));
+    const titleOf = (step) => (step.watching ? t("Place the observers") : step.waitsFor === "torches" ? step.kind === "machine" ? t("Add the machines next to the dark torches") : t("Add the redstone next to the dark torches") : step.kind === "fill" ? t("Fill the {kinds}", { kinds: App.kindNames(step.containers) }) : t(TITLES[step.kind]));
     const isAnywhere = ({ kind, things, isEarly }) => things !== undefined || kind === "levers" && !isEarly;
     // Where a step is. Only what is built ahead and early levers can span more than one layer.
     function placeOf(build, step) {
@@ -23,6 +23,7 @@
     const LEGEND = {
         arrow: later("Arrow: where the front, the pour, the push or the signal goes"), ring: later("Dot in a ring: points up. Cross in a ring: points down"),
         delay: later("1 to 4: repeater delay"), mode: later("C: comparator in compare mode. S: subtract mode"), face: later("face: the side of the observer that looks"), back: later("back: the side of the observer with the red dot. Its face looks down"),
+        sticky: later("Green edge: sticky piston"),
         temporary: later("!: nothing to place it against yet, use a temporary block"), drop: later("Drop: one bucket"), note: later("Number: how often to use the note block"), half: later("T: top half"), joint: later("Bar between two chests: one double chest")
     };
 
@@ -276,6 +277,8 @@
                 const { arrow, mark } = App.describe(block, structure.data.get(cell));
                 if (arrow >= 0)
                     used.add(arrow > 1 ? "arrow" : "ring");
+                if (block.id === "sticky_piston")
+                    used.add("sticky");
                 if (plan.planner.needsTemporary.has(cell))
                     used.add("temporary");
                 if (App.otherHalf(structure, cell, structure.data.get(cell) ?? {}) >= 0)
@@ -385,7 +388,12 @@
             if (step.isLate)
                 tips.push(...this.torchTips(step), ...this.blinkTips(step));
             if (has(/^observer$/))
-                tips.push(t("Observers go down with the face away from you and the red dot towards you. They may fire while you build, that's fine."));
+                tips.push(t("Observers go down with the face away from you and the red dot towards you."));
+            if (step.watching)
+                tips.push(t("They waited until the block in front of their face was there. Placing that block later would set them off."));
+            const settingOff = App.setsOffObservers(structure, plan, step).length;
+            if (settingOff)
+                tips.push(tn(settingOff, "{n} block in this step is in front of an observer that has to go in first, so that observer fires once. If that moves a piston, put everything back in its place.", "{n} blocks in this step are in front of observers that have to go in first, so those observers fire once. If that moves a piston, put everything back in its place."));
             if (step.kind === "water") {
                 const inside = step.cells.filter((cell) => !App.isLiquid(structure.blockAt(cell).id)).length;
                 if (inside)

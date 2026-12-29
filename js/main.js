@@ -32,13 +32,14 @@
     async function start() {
         await speak(App.savedLanguage());
         const [itemAtlas, blockAtlas, thingAtlas] = await Promise.all([App.loadImage(globalThis.ITEM_ATLAS), App.loadImage(globalThis.BLOCK_ATLAS), App.loadImage(globalThis.THINGS.atlas), App.loadGameData(globalThis.GAME_DATA)]);
+        const blockPictures = App.withStickyPistons(blockAtlas, App.game.shapes);
         let renderer;
         try {
-            renderer = new App.Renderer(blockAtlas, App.game.shapes, thingAtlas);
+            renderer = new App.Renderer(blockPictures, App.game.shapes, thingAtlas);
         } catch (error) {
             console.warn("No 3D pictures:", error.message);
         }
-        tools = { renderer, icons: new App.Icons(itemAtlas, blockAtlas, renderer) };
+        tools = { renderer, icons: new App.Icons(itemAtlas, blockPictures, renderer) };
         showStart();
     }
 

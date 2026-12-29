@@ -491,6 +491,63 @@ test("directions are told the right way around", async () => {
     assert.equal(text(4), "pushes south");
 });
 
+const looking = (side) => ["observer", { "minecraft:facing_direction": side, powered_bit: false }];
+
+test("an observer goes in after the block it looks at", async () => {
+    // Two observers in a row look at a block, and one on the ground looks up at a block above it.
+    const { stepAt, plan, structure } = await all({ size: [5, 3, 1], blocks: {
+        "0,0,0": ["stone"], "1,0,0": looking("west"), "2,0,0": looking("west"), "3,0,0": ["stone"], "4,0,0": looking("up"), "4,1,0": ["stone"], "3,1,0": ["stone"]
+    } });
+    assert.ok(stepAt(0, 0, 0) < stepAt(1, 0, 0) && stepAt(1, 0, 0) < stepAt(2, 0, 0) && stepAt(4, 1, 0) < stepAt(4, 0, 0));
+    assert.equal(plan.planner.needsTemporary.size, 0);
+    assert.ok(plan.steps.every((step) => App.setsOffObservers(structure, plan, step).length === 0));
+});
+
+test("an observer that has to be there first goes in early, and the step that sets it off says so", async () => {
+    const repeater = ["unpowered_repeater", { "minecraft:cardinal_direction": "north", repeater_delay: 0 }];
+    const onTop = await all({ size: [1, 2, 1], blocks: { "0,0,0": looking("up"), "0,1,0": repeater } });
+    assert.ok(onTop.stepAt(0, 0, 0) < onTop.stepAt(0, 1, 0));
+    assert.equal(App.setsOffObservers(onTop.structure, onTop.plan, onTop.plan.steps[onTop.stepAt(0, 1, 0) - 1]).length, 1);
+    // Two that look at each other: one of them has to go first.
+    const pair = await all({ size: [2, 1, 1], blocks: { "0,0,0": looking("east"), "1,0,0": looking("west") } });
+    assert.ok(pair.stepAt(0, 0, 0) > 0 && pair.stepAt(1, 0, 0) > 0 && pair.stepAt(0, 0, 0) !== pair.stepAt(1, 0, 0));
+    // The file can have a repeater with nothing under it.
+    const floating = await all({ size: [2, 2, 1], blocks: { "0,1,0": looking("east"), "1,1,0": repeater } });
+    assert.ok(floating.stepAt(0, 1, 0) > 0 && floating.stepAt(1, 1, 0) > 0);
+    // What stands on an observer waits with it, but never forever.
+    const tower = await all({ size: [2, 4, 1], blocks: { "0,0,0": looking("east"), "1,0,0": ["stone"], "0,1,0": looking("up"), "0,2,0": ["stone"], "0,3,0": repeater } });
+    assert.ok([0, 1, 2, 3].every((y) => tower.stepAt(0, y, 0) > 0));
+});
+
+test("a piston next to a torch that stays off goes in once that torch is dark", async () => {
+    const torch = ["unlit_redstone_torch", { torch_facing_direction: "top" }];
+    // The lit torch under a block keeps the torch on top of it off.
+    const blocks = { "1,0,0": ["stone"], "1,1,0": ["redstone_torch", { torch_facing_direction: "top" }], "1,2,0": ["stone"], "1,3,0": torch };
+    for (const y of [0, 1, 2])
+        blocks[`2,${y},0`] = blocks[`3,${y},0`] = ["stone"];
+    const { stepAt, plan } = await all({ size: [4, 4, 1], blocks: { ...blocks, "2,3,0": ["sticky_piston", { facing_direction: 1 }], "3,3,0": looking("west") } });
+    assert.ok(stepAt(1, 3, 0) < stepAt(2, 3, 0) && stepAt(2, 3, 0) < stepAt(3, 3, 0));
+    assert.equal(plan.steps[stepAt(2, 3, 0) - 1].waitsFor, "torches");
+    // Here a rail lies on the piston, so the piston can't wait for the torch.
+    const needed = await all({ size: [4, 5, 1], blocks: { ...blocks, "2,3,0": ["piston", { facing_direction: 0 }], "2,4,0": ["rail", { rail_direction: 0 }] } });
+    assert.ok(needed.stepAt(2, 3, 0) > 0 && needed.stepAt(2, 3, 0) < needed.stepAt(2, 4, 0));
+});
+
+test("a sticky piston looks sticky from every side, and a normal one stays as it is", () => {
+    const width = App.FACE_WIDTH;
+    const { shapes } = App.game;
+    const faces = (id, side) => shapes.models[`minecraft:${id}[0|${side}]`];
+    const pictureOf = (face) => shapes.faces.slice(face * width + 11, face * width + 13).join();
+    const before = [0, 1, 2, 3, 4, 5].map((side) => faces("piston", side).map(pictureOf));
+    App.addStickyFaces(shapes, 1024);
+    for (let side = 0; side < 6; side++) {
+        assert.deepEqual(faces("piston", side).map(pictureOf), before[side]);
+        const normal = new Set(before[side]);
+        assert.equal(faces("sticky_piston", side).length, 6);
+        assert.ok(faces("sticky_piston", side).every((face) => !normal.has(pictureOf(face))));
+    }
+});
+
 test("wrong and broken files get a clear message", async () => {
     const good = structureFile({ size: [2, 1, 1], blocks: { "0,0,0": "stone" } });
     const packed = structureFile({ size: [2, 1, 1], blocks: { "0,0,0": "stone" }, isCompressed: true });

@@ -9,6 +9,8 @@
     const ALL_SIDES = [0, 1, 2, 3, 4, 5];
     const FINISHING = ["things", "levers", "fill", "mobs"];
     const ROUNDS = 4;
+    // What one blink of a torch can move, light or switch.
+    const WAITS_FOR_TORCH = /^((sticky_)?piston|tnt|.*copper_bulb)$/;
 
     function groupBy(list, keyOf) {
         const groups = new Map();
@@ -173,7 +175,9 @@
                     const sides = isInside ? undefined : this.sidesToClick(cell, number, stepOf);
                     const onStuck = (reach) => {
                         const openers = ALL_SIDES.map((side) => planner.beside(cell, side)).filter((next) => next >= 0 && this.blocks(next) && stepOf[next] > 0 && stepOf[next] < number && reach.wouldOpen(next, cell, sides));
-                        openers.sort((a, b) => planner.layerOf(b) - planner.layerOf(a));
+                        // Rather not a block in front of an observer: that would set it off after all.
+                        const isWatched = (next) => Number(ALL_SIDES.some((side) => App.watchedSpot(structure, planner.beside(next, side)) === next));
+                        openers.sort((a, b) => isWatched(a) - isWatched(b) || planner.layerOf(b) - planner.layerOf(a));
                         const lid = openers.find((next) => lids.get(next) >= number || !cannotWait.has(next) && this.canWait(next, number, times, lids));
                         if (lid === undefined)
                             closed.push({ cell, number, opener: openers[0] });
@@ -206,6 +210,60 @@
             return renumber(steps.flatMap((step) => {
                 const cells = FINISHING.includes(step.kind) ? step.cells : step.cells.filter((cell) => !lids.has(cell));
                 return [...cells.length || FINISHING.includes(step.kind) ? [{ ...step, cells }] : [], ...closing(step)];
+            }));
+        }
+
+        // A torch that stays off still blinks when you place it. What that would set off goes in once the torch is dark, if nothing needs it sooner.
+        async letMachinesWait(steps) {
+            const { planner, structure } = this;
+            if (planner.offTorches.length === 0)
+                return steps;
+            const { power, ...times } = { ...planner.findPower(steps), ...planner.timesOf(steps) };
+            const { stepOf } = times;
+            const darkFrom = new Map();
+            for (const torch of planner.offTorches) {
+                const dark = Math.max(stepOf[torch], power.blockPoweredFrom(planner.holderOf(torch)));
+                // Nobody knows when this one goes dark.
+                if (dark === Infinity)
+                    continue;
+                for (const machine of App.machinesBesideTorch(structure, torch)) {
+                    if (WAITS_FOR_TORCH.test(structure.blockAt(machine).id))
+                        darkFrom.set(machine, Math.max(dark, darkFrom.get(machine) ?? 0));
+                }
+            }
+            const waiting = new Map();
+            const wait = (cell, number) => {
+                if (stepOf[cell] > 0 && stepOf[cell] <= number && this.canWait(cell, number, times, waiting))
+                    waiting.set(cell, number);
+            };
+            darkFrom.forEach((number, machine) => wait(machine, number));
+            // An observer that looks at such a machine waits along, or placing the machine would set it off.
+            for (const [machine, number] of [...waiting])
+                ALL_SIDES.map((side) => planner.beside(machine, side)).filter((next) => App.watchedSpot(structure, next) === machine).forEach((observer) => wait(observer, number));
+            const before = this.torchesWithoutPower(steps);
+            while (waiting.size) {
+                const later = this.withMachinesLater(steps, waiting);
+                const { stepOf: newStepOf } = planner.timesOf(later);
+                const shut = [];
+                await this.findLastChances([...waiting.keys()].map((cell) => ({ cells: [cell], sides: this.sidesToClick(cell, newStepOf[cell], newStepOf), from: newStepOf[cell] - 1, onStuck: () => shut.push(cell) })), newStepOf, later.length);
+                if (shut.length === 0)
+                    return this.torchesWithoutPower(later) > before ? steps : later;
+                shut.forEach((cell) => waiting.delete(cell));
+            }
+            return steps;
+        }
+
+        withMachinesLater(steps, waiting) {
+            const { planner, structure } = this;
+            const after = (step) => {
+                const cells = [...waiting].filter(([, number]) => number === step.number).map(([cell]) => cell);
+                const isWatching = (cell) => App.watchedSpot(structure, cell) >= 0;
+                const add = (list, how) => [...groupBy(list, (cell) => planner.layerOf(cell))].sort(([a], [b]) => a - b).map(([y, own]) => ({ kind: "machine", y, cells: own, stage: step.stage, isFinish: step.isFinish, ...how }));
+                return [...add(cells.filter((cell) => !isWatching(cell)), { isLate: true, waitsFor: "torches" }), ...add(cells.filter(isWatching), { watching: true })];
+            };
+            return renumber(steps.flatMap((step) => {
+                const cells = FINISHING.includes(step.kind) ? step.cells : step.cells.filter((cell) => !waiting.has(cell));
+                return [...cells.length || FINISHING.includes(step.kind) ? [{ ...step, cells }] : [], ...after(step)];
             }));
         }
 
