@@ -13,6 +13,32 @@
         wall_post_bit: 1, wall_connection_type_east: "short", wall_connection_type_west: "short", wall_connection_type_north: "none", wall_connection_type_south: "none"
     };
 
+    // Items that are a flat picture in the game, although their block has a shape. Plants are flat too, and those are found by their crossed faces.
+    const FLAT = /(rail|torch|glass_pane|_bars|coral_fan)$|^(ladder|lever|vine|waterlily|frog_spawn|glow_lichen|sculk_vein|tripwire_hook|sunflower)$/;
+    const NEVER_FLAT = /dripleaf|^spore_blossom$/;
+    // Here the biggest picture is the mirrored back, or what it's mounted on. The next one is the right one.
+    const SECOND_PICTURE = /(rail|glass_pane)$|^(lever|vine|waterlily|frog_spawn|glow_lichen|sculk_vein|tripwire_hook)$/;
+
+    // Where the flat picture of an item is in the block pictures, or undefined for an item that's shown in 3D.
+    function flatPlaceOf(id) {
+        const { shapes } = App.game;
+        const width = App.FACE_WIDTH;
+        // Of tall plants, the item shows the top half.
+        const rows = (shapes.facesOf({ id, states: { ...SHOWN_STATES, upper_block_bit: 1 } }) ?? []).map((face) => shapes.faces.slice(face * width, (face + 1) * width));
+        const isCrossed = rows.length === 4 && rows.every(([, x, , z]) => x !== 0 && z !== 0);
+        if (NEVER_FLAT.test(id) || rows.length === 0 || !isCrossed && !FLAT.test(id))
+            return undefined;
+        const sizes = new Map();
+        for (const row of rows) {
+            const [u, v, across, down] = row.slice(11);
+            const place = [Math.min(u, u + across), Math.min(v, v + down)].map((value) => Math.floor(value / CELL) * CELL).join();
+            sizes.set(place, (sizes.get(place) ?? 0) + Math.abs(across * down));
+        }
+        const places = [...sizes].sort(([, a], [, b]) => b - a).map(([place]) => place.split(",").map(Number));
+        // A sunflower has its stem and the back of the flower first.
+        return places[id === "sunflower" ? 2 : SECOND_PICTURE.test(id) ? 1 : 0];
+    }
+
     function loadImage(source) {
         return new Promise((resolve, reject) => {
             const image = new Image();
@@ -37,9 +63,16 @@
             canvas.className = "icon";
             canvas.setAttribute("aria-hidden", "true");
             canvas.width = canvas.height = SIZE;
-            const cell = App.game.icons[item.icon] ?? App.game.icons[item.id];
+            const { icons } = App.game;
+            // Waxed copper looks the same as copper without wax.
+            const cell = icons[item.icon] ?? icons[item.id] ?? icons[item.id.replace(/^waxed_/, "")];
             if (cell !== undefined) {
                 this.copy(canvas, this.itemAtlas, cell % COLUMNS * CELL, Math.floor(cell / COLUMNS) * CELL, CELL, CELL);
+                return canvas;
+            }
+            const flat = flatPlaceOf(item.id);
+            if (flat) {
+                this.copy(canvas, this.blockAtlas, ...flat, CELL, CELL);
                 return canvas;
             }
             const id = BLOCK_OF_ITEM[item.id] ?? item.id;
@@ -91,5 +124,5 @@
         }
     }
 
-    Object.assign(App, { Icons, loadImage });
+    Object.assign(App, { Icons, loadImage, flatPlaceOf });
 })();

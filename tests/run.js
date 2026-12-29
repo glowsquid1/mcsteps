@@ -598,6 +598,18 @@ test("a piston next to a torch that stays off goes in once that torch is dark", 
     assert.ok(needed.stepAt(2, 3, 0) > 0 && needed.stepAt(2, 3, 0) < needed.stepAt(2, 4, 0));
 });
 
+test("rails, torches, plants and panes are flat pictures, like in the game", () => {
+    const { shapes, items, icons } = App.game;
+    // Places in the block pictures, compared with the pictures of the game itself.
+    const known = { rail: [944, 528], golden_rail: [272, 480], ladder: [896, 528], lever: [992, 528], torch: [448, 496], glass_pane: [880, 464], iron_bars: [496, 560], sunflower: [864, 608] };
+    for (const [id, place] of Object.entries(known))
+        assert.deepEqual(App.flatPlaceOf(id), place, id);
+    for (const id of ["stone", "chest", "hopper", "piston", "trapdoor", "stone_button", "white_carpet", "oak_fence", "end_rod", "spore_blossom", "big_dripleaf", "scaffolding"])
+        assert.equal(App.flatPlaceOf(id), undefined, id);
+    const flat = items.filter((id) => icons[id] === undefined && App.flatPlaceOf(id));
+    assert.ok(flat.length > 100 && flat.every((id) => shapes.facesOf({ id, states: {} })));
+});
+
 test("pistons push out in the step that gives them power", async () => {
     const PUSHES_EAST = { facing_direction: 4 };
     const floor = Object.fromEntries([0, 1, 2, 3].map((x) => [`${x},0,0`, ["stone"]]));
