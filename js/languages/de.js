@@ -169,6 +169,7 @@ App.addLanguage("de", { texts: {
     "face: the side of the observer that looks": "Gesicht: die Seite des Beobachters, die schaut",
     "back: the side of the observer with the red dot. Its face looks down": "hinten: die Seite des Beobachters mit dem roten Punkt. Sein Gesicht schaut nach unten",
     "Green edge: sticky piston": "Grüner Rand: Klebriger Kolben",
+    "Yellow edge: dispenser. A dropper has no edge": "Gelber Rand: Werfer. Ein Spender hat keinen Rand",
     "Arrow on a trapdoor: the side it stands against when it's open": "Pfeil auf einer Falltür: die Seite, an der sie offen steht",
     "!: nothing to place it against yet, use a temporary block": "!: noch nichts zum Dranbauen da, nimm einen Hilfsblock",
     "Drop: one bucket": "Tropfen: ein Eimer",

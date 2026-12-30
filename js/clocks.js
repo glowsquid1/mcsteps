@@ -128,9 +128,12 @@
         }
 
         // What a comparator reads from the container behind it. The file only says what comes out in front.
+        // With a container to read, it doesn't look at the power of the block behind it.
         storedBehind(part) {
             const { structure } = this;
             const near = structure.beside(part.cell, part.back);
+            const isContainer = (cell) => Boolean(structure.data.get(cell)?.Items) && this.isFilled(cell);
+            part.readsContainer = isContainer(near) || this.isSolid(near) && isContainer(structure.beside(near, part.back));
             const isRead = (cell) => cell >= 0 && (structure.data.has(cell) || App.READABLE.test(structure.blockAt(cell)?.id ?? "")) && !this.parts.has(cell) && this.isFilled(cell);
             if (!isRead(near) && !(this.isSolid(near) && isRead(structure.beside(near, part.back))) || !part.out)
                 return 0;
@@ -247,7 +250,7 @@
             const rear = this.signalInto(cell, part.back);
             if (kind === "comparator") {
                 const beside = this.sideSignal(part);
-                const behind = Math.max(rear, part.stored);
+                const behind = part.readsContainer ? part.stored : Math.max(rear, part.stored);
                 return part.subtracts ? Math.max(0, behind - beside) : behind >= beside ? behind : 0;
             }
             // A repeater with power from a repeater or comparator beside it is locked.

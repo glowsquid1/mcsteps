@@ -169,6 +169,7 @@ App.addLanguage("ja", { texts: {
     "face: the side of the observer that looks": "顔：オブザーバーの見ている側",
     "back: the side of the observer with the red dot. Its face looks down": "背面：オブザーバーの赤い点がある側。顔は下を向いています",
     "Green edge: sticky piston": "緑のふち: 粘着ピストン",
+    "Yellow edge: dispenser. A dropper has no edge": "黄色いふち: ディスペンサー。ドロッパーにはふちがない",
     "Arrow on a trapdoor: the side it stands against when it's open": "トラップドアの矢印：開いたときにつく側",
     "!: nothing to place it against yet, use a temporary block": "!：まだ支えるものがないので、仮のブロックを使う",
     "Drop: one bucket": "しずく：バケツ1杯",

@@ -169,6 +169,7 @@ App.addLanguage("pt-BR", { texts: {
     "face: the side of the observer that looks": "rosto: o lado do observador que olha",
     "back: the side of the observer with the red dot. Its face looks down": "atrás: o lado do observador com o ponto vermelho. O rosto olha para baixo",
     "Green edge: sticky piston": "Borda verde: pistão grudento",
+    "Yellow edge: dispenser. A dropper has no edge": "Borda amarela: ejetor. Um liberador não tem borda",
     "Arrow on a trapdoor: the side it stands against when it's open": "Seta em um alçapão: o lado em que ele fica encostado quando aberto",
     "!: nothing to place it against yet, use a temporary block": "!: ainda não há nada onde apoiar, use um bloco temporário",
     "Drop: one bucket": "Gota: um balde",

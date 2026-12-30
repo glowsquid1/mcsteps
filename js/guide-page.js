@@ -23,7 +23,7 @@
     const LEGEND = {
         arrow: later("Arrow: where the front, the pour, the push or the signal goes"), ring: later("Dot in a ring: points up. Cross in a ring: points down"),
         delay: later("1 to 4: repeater delay"), mode: later("C: comparator in compare mode. S: subtract mode"), face: later("face: the side of the observer that looks"), back: later("back: the side of the observer with the red dot. Its face looks down"),
-        sticky: later("Green edge: sticky piston"), opens: later("Arrow on a trapdoor: the side it stands against when it's open"),
+        sticky: later("Green edge: sticky piston"), dispenser: later("Yellow edge: dispenser. A dropper has no edge"), opens: later("Arrow on a trapdoor: the side it stands against when it's open"),
         temporary: later("!: nothing to place it against yet, use a temporary block"), drop: later("Drop: one bucket"), note: later("Number: how often to use the note block"), half: later("T: top half"), joint: later("Bar between two chests: one double chest")
     };
 
@@ -279,6 +279,8 @@
                     used.add(/trapdoor$/.test(block.id) ? "opens" : arrow > 1 ? "arrow" : "ring");
                 if (block.id === "sticky_piston")
                     used.add("sticky");
+                if (block.id === "dispenser")
+                    used.add("dispenser");
                 if (plan.planner.needsTemporary.has(cell))
                     used.add("temporary");
                 if (App.otherHalf(structure, cell, structure.data.get(cell) ?? {}) >= 0)
@@ -431,7 +433,8 @@
                 if (has(/^bubble_column$/))
                     tips.push(t("Bubble columns need a water source in every block of the column. They start by themselves above soul sand or magma."));
             }
-            if (step.kind === "fill" && step.containers.some(({ isCoveredLater }) => isCoveredLater))
+            const isShutOff = ({ cells }) => step.closed?.some(({ cell }) => cells.includes(cell));
+            if (step.kind === "fill" && step.containers.some((container) => container.isCoveredLater && !isShutOff(container)))
                 tips.push(t("Fill these now. Later steps close them in, and then you can't get to them anymore."));
             if (step.isEarly && step.kind === "levers")
                 tips.push(t("Switch these on now. Later steps close them in, and then you can't get to them anymore."));

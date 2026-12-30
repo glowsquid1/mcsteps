@@ -83,8 +83,10 @@
             const container = (each) => {
                 const isThing = each.cells.length === 0;
                 const cells = isThing ? [cellAt(each.position)] : each.cells;
-                const isShut = (number) => each.cells.some((cell) => planner.isBlockedFromOpening(cell, each.id, (above) => stepOf[above] <= number));
-                return { kind: "fill", what: each, cells, isShut, from, isThing, earliest: isThing ? thingsStep : Math.max(...cells.map((cell) => stepOf[cell])) };
+                const lids = each.cells.map((cell) => planner.lidBlocker(cell)).filter((lid) => stepOf[lid] > 0);
+                const isLid = (lid, number) => stepOf[lid] <= number;
+                const isShut = (number) => lids.some((lid) => isLid(lid, number));
+                return { kind: "fill", what: each, cells, lids, isLid, isShut, from, isThing, earliest: isThing ? thingsStep : Math.max(...cells.map((cell) => stepOf[cell])) };
             };
             return steps.flatMap(({ kind, cells, things, containers }) => {
                 if (things)
@@ -134,13 +136,14 @@
             const { planner } = this;
             const of = (wanted) => targets.filter(({ kind }) => kind === wanted).map(({ what }) => what);
             const closed = targets.filter(({ isClosed }) => isClosed);
+            const openerOf = ({ lids = [], isLid, earliest }) => ({ opener: lids.find((lid) => isLid(lid, earliest)) });
             const withThings = (kind) => (of(kind).length ? [{ kind, y: null, cells: [], things: of(kind) }] : []);
             const containers = of("fill");
             containers.forEach((container) => { container.isCoveredLater = true; });
             const steps = [...withThings("things"), ...planner.leverSteps(of("levers")), ...planner.fillSteps(containers), ...withThings("mobs")];
             return steps.map((step) => ({
                 ...step, stage, isEarly: true,
-                closed: closed.filter(({ kind, what }) => kind === step.kind && (step.things ?? step.containers ?? step.cells).includes(what)).map(({ cells: [cell] }) => ({ cell }))
+                closed: closed.filter(({ kind, what }) => kind === step.kind && (step.things ?? step.containers ?? step.cells).includes(what)).map((target) => ({ cell: target.cells[0], ...openerOf(target) }))
             }));
         }
 

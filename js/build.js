@@ -186,7 +186,7 @@
             return new Float32Array([...App.outline(this.structure, cells), ...this.thingsOf(step).filter(({ layer }) => isWanted(layer)).flatMap(({ lines }) => lines)]);
         }
 
-        // In a filling step nothing is new, so the containers get drawn once more on top, in full colour.
+        // In a filling step nothing is new, so the containers get drawn once more on top, in full colour. So does the redstone that goes on because of it.
         async focusOn(step) {
             this.unfocus();
             if (!this.renderer || step.kind !== "fill" && step.kind !== "levers")
@@ -196,11 +196,16 @@
             this.focusScene = { scene, step: step.number };
         }
 
+        // The redstone that gets its power in this step.
+        switchedOnBy({ number }) {
+            return [...this.plan.glowsFrom].filter(([, { from, isKnown }]) => from === number && isKnown !== false).map(([cell]) => cell);
+        }
+
         // Only what belongs to one step, without anything around it.
         sceneOf(step) {
             const { plan, structure, renderer } = this;
             const isPlacing = step.kind !== "fill" && step.kind !== "levers";
-            const cells = step.cells.concat(step.flow ?? []);
+            const cells = [...new Set(step.cells.concat(step.flow ?? [], isPlacing ? [] : this.switchedOnBy(step)))];
             const wanted = new Set(cells);
             const pick = (isWanted) => new Proxy({}, { get: (_, cell) => (isWanted(Number(cell)) ? 0 : -1) });
             const isShown = (cell) => wanted.has(cell) && (!isPlacing || plan.stepOf[cell] === step.number);

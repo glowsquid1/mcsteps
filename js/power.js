@@ -253,17 +253,19 @@
             }
         }
 
-        // A comparator reads the container behind it, also through one solid block.
-        waitForContainer(cell, block) {
-            const { structure, stepOf } = this;
+        // What a comparator can read: the spot behind it, and the one after that when there's a solid block in between.
+        readPlaces(cell, block) {
+            const { structure } = this;
             const side = inputSide(block);
             const near = structure.beside(cell, side);
-            const places = [near];
-            if (near >= 0 && this.isConductive(near))
-                places.push(structure.beside(near, side));
+            return [near, near >= 0 && this.isConductive(near) ? structure.beside(near, side) : -1].filter((place) => place >= 0);
+        }
+
+        waitForContainer(cell, block) {
+            const { structure, stepOf } = this;
+            const places = this.readPlaces(cell, block);
+            const [near] = places;
             for (const place of places) {
-                if (place < 0)
-                    continue;
                 const filled = this.fillStepOf.get(place) ?? (READABLE.test(structure.blockAt(place)?.id ?? "") ? stepOf[place] : -1);
                 if (filled >= 0)
                     this.at(Math.max(filled, stepOf[near]), () => this.turnOn(cell, { cell: place, how: "part" }));
@@ -298,8 +300,13 @@
                 return;
             if (PISTON.test(block.id))
                 this.powerBlock(from, cell, strength, false);
-            else if (isDust(block) ? reachesDust && signalOf(block) <= strength : (REPEATER.test(block.id) || COMPARATOR.test(block.id)) && inputSide(block) === (side ^ 1))
+            else if (isDust(block) ? reachesDust && signalOf(block) <= strength : (REPEATER.test(block.id) || COMPARATOR.test(block.id)) && inputSide(block) === (side ^ 1) && !this.readsContainer(cell, block))
                 this.turnOn(cell, from);
+        }
+
+        // A comparator that reads a container doesn't look at the power of the block behind it.
+        readsContainer(cell, block) {
+            return COMPARATOR.test(block.id) && this.readPlaces(cell, block).some((place) => this.fillStepOf.has(place));
         }
 
         turnOn(cell, from) {

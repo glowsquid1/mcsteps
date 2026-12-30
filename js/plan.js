@@ -14,6 +14,7 @@
     // More than this isn't built ahead for one torch, and a block in the air is linked to the build with at most so many others.
     const MOST_AHEAD = 80;
     const LONGEST_LINK = 12;
+    const SHULKER_BOX = /shulker_box$/;
     // A block placed "against" one of these takes its spot instead.
     const REPLACED = /^(fire|soul_fire|snow_layer|vine|glow_lichen|short_grass|tall_grass|fern|large_fern|deadbush|.*dry_grass|leaf_litter)$/;
 
@@ -499,10 +500,23 @@
             }
         }
 
-        // A chest with a full block on top doesn't open. isThere: whether that block is there yet.
-        isBlockedFromOpening(cell, id, isThere) {
-            const above = /chest$/.test(id) ? this.beside(cell, UP) : -1;
-            return this.isSolid(above) && isThere(above) && App.game.shapes.sidesOf(this.structure.blockAt(above)).opaque === 63;
+        // The block that keeps the lid of this chest or shulker box shut in the finished build, or -1.
+        lidBlocker(cell) {
+            const { structure } = this;
+            const { id } = structure.blockAt(cell);
+            const isShulkerBox = SHULKER_BOX.test(id);
+            if (!isShulkerBox && !/chest$/.test(id))
+                return -1;
+            const side = isShulkerBox ? structure.data.get(cell)?.facing ?? UP : UP;
+            const next = this.beside(cell, side);
+            if (!this.isSolid(next))
+                return -1;
+            const other = structure.blockAt(next);
+            const slab = /_slab$/.test(other.id) && !/double/.test(other.id) ? other.states["minecraft:vertical_half"] ?? "bottom" : undefined;
+            // The lid of a shulker box needs the nearest half of the spot in front of it. A chest also opens under glass, stairs and other chests.
+            if (isShulkerBox)
+                return slab && side === (slab === "top" ? UP : DOWN) ? -1 : next;
+            return slab === "bottom" || SHULKER_BOX.test(other.id) || App.game.shapes.sidesOf(other).opaque === 63 ? next : -1;
         }
 
         toSteps() {

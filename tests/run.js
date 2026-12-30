@@ -417,6 +417,42 @@ test("a torch that stays off waits until the block it sits on has power", async 
     assert.ok(chest.stepAt(0, 0, 0) > chest.plan.steps.find(({ kind }) => kind === "fill").number);
 });
 
+test("a chest or shulker box is filled before something blocks its lid", async () => {
+    const box = (id, facing) => [id, {}, { id: /shulker/.test(id) ? "ShulkerBox" : "Chest", x: 1, y: 1, z: 1, ...(facing === undefined ? {} : { facing: byte(facing) }), Items: things([[0, "stick", 1]]) }];
+    const floor = Object.fromEntries([0, 1, 2].flatMap((x) => [0, 1, 2].map((z) => [`${x},0,${z}`, "stone"])));
+    // Only the block at the lid differs. Everything is easy to reach from the sides.
+    const fillOf = async (container, place, block) => {
+        const made = await all({ size: [3, 4, 3], blocks: { ...floor, "1,1,1": container, "0,1,0": "stone", "0,2,0": "stone", "0,3,0": "stone", [place]: block } });
+        const step = made.plan.steps.find(({ kind }) => kind === "fill");
+        return { ...step, lid: made.stepAt(...place.split(",").map(Number)), cell: made.structure.index(...place.split(",").map(Number)) };
+    };
+    const above = "1,2,1";
+    const top = ["stone_block_slab", { "minecraft:vertical_half": "top" }], bottom = ["stone_block_slab", { "minecraft:vertical_half": "bottom" }];
+    for (const [container, block] of [["chest", "stone"], ["chest", "undyed_shulker_box"], ["chest", bottom], ["undyed_shulker_box", "stone"], ["blue_shulker_box", "glass"], ["undyed_shulker_box", bottom]]) {
+        const fill = await fillOf(box(container, /shulker/.test(container) ? 1 : undefined), above, block);
+        assert.ok(fill.isEarly && fill.number < fill.lid && !fill.closed?.length, `${container} under ${block}`);
+    }
+    for (const [container, block] of [["chest", "glass"], ["chest", "chest"], ["chest", top], ["undyed_shulker_box", top], ["barrel", "stone"]]) {
+        const fill = await fillOf(box(container, /shulker/.test(container) ? 1 : undefined), above, block);
+        assert.ok(!fill.isEarly && fill.number > fill.lid, `${container} under ${block}`);
+    }
+    // These open to a block that goes in with them, or that's already there. Then the step says which block to break.
+    for (const [facing, place] of [[5, "2,1,1"], [0, "1,0,1"]]) {
+        const fill = await fillOf(box("undyed_shulker_box", facing), place, "stone");
+        assert.deepEqual(fill.closed.map(({ opener }) => opener), [fill.cell]);
+    }
+});
+
+test("a comparator lights up when the container it reads is filled, also when the block behind it has power", async () => {
+    const barrel = ["barrel", { facing_direction: 1 }, { id: "Barrel", x: 3, y: 0, z: 0, Items: things([[0, "stick", 64]]) }];
+    const comparator = ["powered_comparator", { "minecraft:cardinal_direction": "east", output_lit_bit: true, output_subtract_bit: false }];
+    for (const blocks of [{ "1,0,0": comparator, "2,0,0": barrel }, { "1,0,0": comparator, "2,0,0": "stone", "3,0,0": barrel }, { "1,0,0": comparator, "2,0,0": "stone", "3,0,0": barrel, "2,1,0": ["redstone_torch", { torch_facing_direction: "top" }], "2,0,1": "redstone_block" }]) {
+        const { structure, plan } = await all({ size: [4, 2, 2], blocks: { ...blocks, "0,0,0": ["redstone_wire", { redstone_signal: 1 }] } });
+        const fill = plan.steps.find(({ kind }) => kind === "fill").number;
+        assert.deepEqual([[1, 0, 0], [0, 0, 0]].map((place) => plan.glowsFrom.get(structure.index(...place))), [{ from: fill, isKnown: true }, { from: fill, isKnown: true }]);
+    }
+});
+
 test("what powers a torch is built ahead, then the torch, then the guide goes back to layer by layer", async () => {
     const dust = (signal) => ["redstone_wire", { redstone_signal: signal }];
     const floor = Object.fromEntries([0, 1, 2, 3, 4, 5].flatMap((x) => [0, 1, 2].map((z) => [`${x},0,${z}`, "stone"])));
@@ -701,12 +737,16 @@ test("a sticky piston looks sticky from every side, and a normal one stays as it
     const faces = (id, side) => shapes.models[`minecraft:${id}[0|${side}]`];
     const pictureOf = (face) => shapes.faces.slice(face * width + 11, face * width + 13).join();
     const before = [0, 1, 2, 3, 4, 5].map((side) => faces("piston", side).map(pictureOf));
-    App.addStickyFaces(shapes, 1024);
+    App.addMarkedFaces(shapes, 1024);
     for (let side = 0; side < 6; side++) {
         assert.deepEqual(faces("piston", side).map(pictureOf), before[side]);
         const normal = new Set(before[side]);
         assert.equal(faces("sticky_piston", side).length, 6);
         assert.ok(faces("sticky_piston", side).every((face) => !normal.has(pictureOf(face))));
+        // Every side of a dispenser differs from every side of a dropper.
+        const facing = (id, way) => shapes.facesOf({ id, states: { facing_direction: way, triggered_bit: 0 } }).map(pictureOf);
+        const dropper = new Set([0, 1, 2, 3, 4, 5].flatMap((way) => facing("dropper", way)));
+        assert.ok(facing("dispenser", side).length === 6 && facing("dispenser", side).every((picture) => !dropper.has(picture)));
     }
 });
 

@@ -32,7 +32,7 @@
     async function start() {
         await speak(App.savedLanguage());
         const [itemAtlas, blockAtlas, thingAtlas] = await Promise.all([App.loadImage(globalThis.ITEM_ATLAS), App.loadImage(globalThis.BLOCK_ATLAS), App.loadImage(globalThis.THINGS.atlas), App.loadGameData(globalThis.GAME_DATA)]);
-        const blockPictures = App.withStickyPistons(blockAtlas, App.game.shapes);
+        const blockPictures = App.withMarks(blockAtlas, App.game.shapes);
         let renderer;
         try {
             renderer = new App.Renderer(blockPictures, App.game.shapes, thingAtlas);

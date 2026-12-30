@@ -169,6 +169,7 @@ App.addLanguage("ru", { texts: {
     "face: the side of the observer that looks": "лицо: сторона наблюдателя, которая смотрит",
     "back: the side of the observer with the red dot. Its face looks down": "сзади: сторона наблюдателя с красной точкой. Его лицо смотрит вниз",
     "Green edge: sticky piston": "Зелёный край: липкий поршень",
+    "Yellow edge: dispenser. A dropper has no edge": "Жёлтый край: раздатчик. У выбрасывателя края нет",
     "Arrow on a trapdoor: the side it stands against when it's open": "Стрелка на люке: сторона, к которой он прижат в открытом виде",
     "!: nothing to place it against yet, use a temporary block": "!: пока не к чему прикрепить, используйте временный блок",
     "Drop: one bucket": "Капля: одно ведро",

@@ -169,6 +169,7 @@ App.addLanguage("zh-CN", { texts: {
     "face: the side of the observer that looks": "脸：侦测器观察的那一面",
     "back: the side of the observer with the red dot. Its face looks down": "背面：侦测器有红点的那一面，它的脸朝下",
     "Green edge: sticky piston": "绿色边缘：黏性活塞",
+    "Yellow edge: dispenser. A dropper has no edge": "黄色边框：发射器。投掷器没有边框",
     "Arrow on a trapdoor: the side it stands against when it's open": "活板门上的箭头：打开后贴着的一侧",
     "!: nothing to place it against yet, use a temporary block": "!：还没有可以依附的方块，先用临时方块",
     "Drop: one bucket": "水滴：一桶",
