@@ -75,7 +75,10 @@
                 if (App.isOffTorch(structure.blockAt(cell)))
                     this.offTorches.push(cell);
             }
-            for (const torch of this.offTorches) {
+            // The torch of a clock never stays dark, so nothing has to wait for that. It goes in late, and starts the clock.
+            const rhythms = this.offTorches.length ? App.findRhythms(structure) : new Map();
+            this.darkTorches = this.offTorches.filter((torch) => !rhythms.has(torch));
+            for (const torch of this.darkTorches) {
                 for (const cell of App.partsBesideTorch(structure, torch))
                     this.torchesBeside.set(cell, [...this.torchesBeside.get(cell) ?? [], torch]);
             }
@@ -677,7 +680,7 @@
                 places.push(place(cell, "attached", Math.max(...torches.map((torch) => darkFrom.get(torch)))));
             // A part that is on in the end, but has no power yet when the torch next to it goes in, would react to the blink too.
             const moved = new Set();
-            for (const torch of this.offTorches) {
+            for (const torch of this.darkTorches) {
                 const moment = darkFrom.get(torch);
                 for (const cell of App.partsBesideTorch(structure, torch, true)) {
                     if (!this.ahead.has(cell) && stepOf[cell] <= moment && (power.onFrom.get(cell) ?? Infinity) > moment && !moved.has(cell)) {
@@ -776,8 +779,11 @@
         const { power } = planner.findPower(steps);
         const glowsFrom = power.glowTimes(steps.length);
         const pushesFrom = App.extendPistons(structure, times.stepOf, power, steps.length);
-        // glowsFrom: when each part gets the look it has in the finished build, so pistons are in there too.
-        return { steps, planner, ...times, glowsFrom: new Map([...glowsFrom, ...pushesFrom]), pushesFrom };
+        const pulsesFrom = App.findPulses(structure, power, steps.length);
+        for (const step of steps)
+            step.isClock = step.kind === "torches" && step.cells.every((cell) => pulsesFrom.has(cell));
+        // glowsFrom: when each part gets the look it has in the finished build, so pistons and the parts of clocks are in there too.
+        return { steps, planner, ...times, glowsFrom: new Map([...glowsFrom, ...pushesFrom, ...pulsesFrom]), pushesFrom, pulsesFrom };
     }
 
     Object.assign(App, { makePlan, Breather });

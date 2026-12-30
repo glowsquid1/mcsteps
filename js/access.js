@@ -221,7 +221,7 @@
             const { power, ...times } = { ...planner.findPower(steps), ...planner.timesOf(steps) };
             const { stepOf } = times;
             const darkFrom = new Map();
-            for (const torch of planner.offTorches) {
+            for (const torch of planner.darkTorches) {
                 const dark = Math.max(stepOf[torch], power.blockPoweredFrom(planner.holderOf(torch)));
                 // Nobody knows when this one goes dark.
                 if (dark === Infinity)

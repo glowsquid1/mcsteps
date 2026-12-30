@@ -584,6 +584,45 @@ test("two observers that look at each other are a clock that gives power", async
     assert.equal(single.plan.glowsFrom.get(single.structure.index(2, 1, 0)).isKnown, false);
 });
 
+test("every kind of clock goes on and off, from the step that starts it", async () => {
+    const facing = (id, side, states) => [id, { "minecraft:cardinal_direction": side, ...states }];
+    const dust = (signal) => ["redstone_wire", { redstone_signal: signal }];
+    const run = async (blocks) => {
+        const floor = Object.keys(blocks).map((place) => [place.replace(",1,", ",0,"), "stone"]);
+        const made = await all({ size: [6, 2, 2], blocks: { ...blocks, ...Object.fromEntries(floor) } });
+        const rhythms = App.findRhythms(made.structure, () => true);
+        const at = (x, z) => rhythms.get(made.structure.index(x, 1, z))?.ticks;
+        return { ...made, at, from: (x, z) => made.plan.pulsesFrom.get(made.structure.index(x, 1, z))?.from };
+    };
+    // Two observers that look at each other flash in turn, and the dust behind them goes along. A lamp is too slow for that.
+    const pair = await run({ "0,1,0": looking("east"), "1,1,0": looking("west"), "2,1,0": dust(0), "3,1,0": "redstone_lamp" });
+    assert.deepEqual([pair.at(0, 0), pair.at(1, 0)].sort(), ["01", "10"]);
+    assert.deepEqual([pair.at(2, 0), pair.at(3, 0)], [pair.at(1, 0), undefined]);
+    assert.equal(pair.from(2, 0), Math.max(pair.stepAt(0, 1, 0), pair.stepAt(1, 1, 0), pair.stepAt(2, 1, 0)));
+    // An observer that looks at the dust it powers itself.
+    const on = ["observer", { "minecraft:facing_direction": "west", powered_bit: true }];
+    const ring = await run({ "1,1,0": on, "0,1,0": dust(11), "2,1,0": dust(15), "2,1,1": dust(14), "1,1,1": dust(13), "0,1,1": dust(12) });
+    assert.ok([[1, 0], [0, 0], [2, 0]].every((place) => ring.at(...place)?.length === 2));
+    // A torch that switches itself off through two repeaters: three ticks each and one for the torch, on and off.
+    const torch = await run({ "0,1,0": ["redstone_torch", { torch_facing_direction: "south" }], "0,1,1": "stone", "1,1,0": facing("unpowered_repeater", "west", { repeater_delay: 2 }), "2,1,0": dust(0), "2,1,1": dust(0), "1,1,1": facing("unpowered_repeater", "east", { repeater_delay: 2 }) });
+    assert.deepEqual([...torch.at(0, 0)].sort().join(""), "00000001111111");
+    assert.equal(torch.plan.glowsFrom.get(torch.structure.index(2, 1, 0)).from, torch.from(2, 0));
+    // The same torch, saved while it was dark, goes in last and starts the clock.
+    const dark = await run({ "0,1,0": ["unlit_redstone_torch", { torch_facing_direction: "south" }], "0,1,1": "stone", "1,1,0": facing("powered_repeater", "west", { repeater_delay: 2 }), "2,1,0": dust(15), "2,1,1": dust(14), "1,1,1": facing("powered_repeater", "east", { repeater_delay: 2 }) });
+    assert.equal(dark.plan.steps[dark.stepAt(0, 1, 0) - 1].isClock, true);
+    assert.equal(dark.from(2, 0), dark.stepAt(0, 1, 0));
+    // A comparator that takes its own power away. Close to it the dust gets dim, further on it goes out.
+    const comparator = await run({ "0,1,0": "redstone_block", "1,1,0": facing("powered_comparator", "west", { output_lit_bit: true, output_subtract_bit: true }), "2,1,0": dust(15), "2,1,1": dust(14), "1,1,1": dust(13) });
+    assert.ok(comparator.at(1, 1)?.length === 2 && comparator.at(2, 0)?.length === 2);
+    // Two repeaters in a ring keep a pulse going around.
+    const repeaters = await run({ "0,1,0": dust(0), "1,1,0": facing("powered_repeater", "west", { repeater_delay: 3 }), "2,1,0": dust(15), "2,1,1": dust(14), "1,1,1": facing("unpowered_repeater", "east", { repeater_delay: 3 }), "0,1,1": dust(0) });
+    assert.equal(repeaters.at(1, 0)?.length, 8);
+    // Without a clock everything stays the way it is.
+    const still = await run({ "0,1,0": "redstone_block", "1,1,0": dust(15), "2,1,0": facing("powered_repeater", "west", { repeater_delay: 0 }), "3,1,0": "lit_redstone_lamp" });
+    assert.equal(still.plan.pulsesFrom.size, 0);
+    assert.equal(still.structure.pulses, undefined);
+});
+
 test("a piston next to a torch that stays off goes in once that torch is dark", async () => {
     const torch = ["unlit_redstone_torch", { torch_facing_direction: "top" }];
     // The lit torch under a block keeps the torch on top of it off.

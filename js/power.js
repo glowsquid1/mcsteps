@@ -54,6 +54,11 @@
             return { id, states: { ...states, rail_data_bit: 0 } };
         if (COMPARATOR.test(id))
             return { id: "unpowered_comparator", states: { ...states, output_lit_bit: 0 } };
+        if (id === "observer")
+            return { id, states: { ...states, powered_bit: 0 } };
+        // Power is what makes a torch go dark.
+        if (id === "unlit_redstone_torch")
+            return { id: "redstone_torch", states };
         return { id: LAMP.test(id) ? "redstone_lamp" : id.replace(/^powered_/, "unpowered_"), states };
     }
 
@@ -373,5 +378,5 @@
         }
     }
 
-    Object.assign(App, { PowerTimes, withoutPower, isOffTorch, isOffDust, partsBesideTorch, machinesBesideTorch, blocksBetweenDust });
+    Object.assign(App, { READABLE, isConductive, PowerTimes, withoutPower, isOffTorch, isOffDust, partsBesideTorch, machinesBesideTorch, blocksBetweenDust });
 })();

@@ -6,6 +6,9 @@
     const ZOOM_STEP = 1.25;
     const RAY_STEP = 0.2;
     const NAME_SIZE = 13;
+    // How long a redstone tick lasts here, in milliseconds. That's half as fast as in the game: the fastest clocks would flash
+    // five times a second there, and more than three is dangerous for people who can't take flashing lights.
+    const TICK_TIME = 200;
 
     class Viewer {
         // paint(renderer, view, size) draws the picture. box() gives the two corners that have to fit, middle() the point it turns around.
@@ -134,7 +137,7 @@
             const ratio = Math.min(2, globalThis.devicePixelRatio || 1) * (canvas.clientWidth < 700 ? 1.5 : 1);
             const width = Math.min(renderer.maxSize, Math.round(canvas.clientWidth * ratio));
             const height = Math.min(renderer.maxSize, Math.round(canvas.clientHeight * ratio));
-            if (!width || !height || renderer.isLost)
+            if (!width || !height || renderer.isLost || this.isClosed)
                 return;
             if (canvas.width !== width || canvas.height !== height)
                 Object.assign(canvas, { width, height });
@@ -143,8 +146,32 @@
             camera.zoom *= this.zoomBy;
             camera.center = camera.center.map((value, axis) => value + this.moved[axis]);
             const view = camera.matrix(width, height, 2 * this.reach + 20);
-            this.paint(renderer, view, { width, height, ratio });
+            this.paintNow(view, { width, height, ratio });
             this.writeNames(renderer.copyTo(canvas), view, { width, height, ratio });
+        }
+
+        // Shows the clocks at this moment, and comes back when one of them goes on or off.
+        paintNow(view, size) {
+            const { renderer } = this;
+            const now = performance.now();
+            const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            Object.assign(renderer, { tick: isStill ? undefined : Math.floor(now / TICK_TIME), wait: Infinity });
+            this.paint(renderer, view, size);
+            clearTimeout(this.timer);
+            if (renderer.wait < Infinity)
+                this.comeBack((renderer.tick + renderer.wait) * TICK_TIME - now);
+            renderer.tick = undefined;
+        }
+
+        // While the picture is scrolled out of sight, nothing has to be drawn.
+        comeBack(time) {
+            this.timer = setTimeout(() => {
+                const { top, bottom } = this.canvas.getBoundingClientRect();
+                if (bottom < 0 || top > innerHeight)
+                    this.comeBack(TICK_TIME);
+                else
+                    this.redraw();
+            }, time);
         }
 
         // A name that would cover another one is left out. Turning or zooming in shows it.
@@ -173,6 +200,8 @@
         }
 
         close() {
+            clearTimeout(this.timer);
+            this.isClosed = true;
             this.observer.disconnect();
         }
     }

@@ -294,6 +294,7 @@
 
         forget(scene) {
             this.gl.deleteBuffer(scene.buffer);
+            scene.pulses?.forEach(({ lit, dark }) => [lit, dark].forEach(({ buffer }) => this.gl.deleteBuffer(buffer)));
             scene.things?.forEach(({ buffer }) => this.gl.deleteBuffer(buffer));
         }
 
@@ -332,15 +333,25 @@
 
         // The whole structure, with the step in which every block goes in. only: just these cells. things: what isn't a block.
         async structureScene(structure, stepOf, waterStepOf, glowsFrom, only, things = []) {
-            const scene = await this.blockScene(structure, stepOf, waterStepOf, glowsFrom, only);
-            return Object.assign(scene, { things: this.thingScenes(things) });
+            const { cells, groups = [], lit, dark } = structure.pulses ?? {};
+            const scene = await this.blockScene(structure, stepOf, waterStepOf, glowsFrom, only, cells);
+            const pulses = [];
+            // What goes on and off with a clock is made twice, and every picture shows one of the two.
+            for (const [ticks, group] of groups) {
+                const shown = only ? only.filter((cell) => cells.has(cell) && group.includes(cell)) : group;
+                const make = (look) => this.blockScene(look, stepOf, waterStepOf, glowsFrom, shown, undefined, !only);
+                if (shown.length > 0)
+                    pulses.push({ ticks, from: Math.min(...shown.map((cell) => Math.max(stepOf[cell], glowsFrom(cell)))), lit: await make(lit), dark: await make(dark) });
+            }
+            return Object.assign(scene, { pulses, things: this.thingScenes(things) });
         }
 
-        blockScene(structure, stepOf, waterStepOf, glowsFrom, only) {
+        // leftOut: has the cells that aren't drawn here. hasRest: with only some cells, whether the rest of the build is around them.
+        blockScene(structure, stepOf, waterStepOf, glowsFrom, only, leftOut, hasRest = !only) {
             const water = { id: "water", states: { liquid_depth: 0 } };
             const stepAt = (cell) => (stepOf[cell] < 0 ? NEVER : stepOf[cell]);
             // What isn't built in any step, like flowing water, is always there. With only some cells, there's nothing else to see.
-            const shapes = new App.GrowingShapes(structure, (cell) => (stepOf[cell] >= 0 ? stepOf[cell] : only ? NEVER : 0), glowsFrom);
+            const shapes = new App.GrowingShapes(structure, (cell) => (stepOf[cell] >= 0 ? stepOf[cell] : hasRest ? 0 : NEVER), glowsFrom);
             const addBlock = (add, cell, block, step, isWaterInside, look) => {
                 const faces = this.shapes.facesOf(block);
                 const [x, y, z] = structure.position(cell);
@@ -355,7 +366,7 @@
             return this.scene(async (add) => {
                 const visit = (cell) => {
                     const block = structure.blockAt(cell);
-                    if (block && stepOf[cell] >= 0 && !App.isAir(block.id))
+                    if (block && stepOf[cell] >= 0 && !App.isAir(block.id) && !leftOut?.has(cell))
                         (shapes.looksOf(cell) ?? [{ block }]).forEach((look) => addBlock(add, cell, look.block, stepOf[cell], false, look));
                     if (waterStepOf[cell] >= 0)
                         addBlock(add, cell, water, waterStepOf[cell], true);
@@ -372,6 +383,8 @@
                         if (cell % 5000 === 0)
                             await breather.rest();
                     }
+                if (only && hasRest)
+                    return;
                 for (const { cell, block } of only ? structure.extras.filter((extra) => stepOf[extra.cell] >= 0) : structure.extras)
                     addBlock(add, cell, block, Math.max(0, stepOf[cell]), false);
             });
@@ -421,9 +434,22 @@
             this.gl.clear(this.gl.DEPTH_BUFFER_BIT);
         }
 
+        // The parts of a clock at this tick. Without a tick everything is lit, like in a picture that stands still.
+        phaseOf({ ticks, from, lit, dark }, step) {
+            if (this.tick === undefined || from > step)
+                return lit;
+            const isLit = (tick) => ticks[tick % ticks.length] === "1";
+            let wait = 1;
+            while (isLit(this.tick + wait) === isLit(this.tick))
+                wait++;
+            this.wait = Math.min(this.wait, wait);
+            return isLit(this.tick) ? lit : dark;
+        }
+
         // opacity: less than 1 makes it see-through as a whole. You then see the front of it only, not every block behind it.
         drawFaces(scene, view, { step = NEVER - 1, low = 0, high = NEVER, isCut = false, fade = 0, deepFade = fade, fadesAll = false, paper = [1, 1, 1], opacity = 1 }) {
             const { gl } = this;
+            const parts = [scene, ...(scene.pulses ?? []).map((pulse) => this.phaseOf(pulse, step))];
             const setUp = ({ program, uniforms }, texture, size) => {
                 gl.useProgram(program);
                 gl.uniformMatrix4fv(uniforms.u_view, false, view);
@@ -452,8 +478,10 @@
                 gl.uniform1i(uniforms.u_faces, 0);
                 gl.activeTexture(gl.TEXTURE0);
                 gl.bindTexture(gl.TEXTURE_2D, this.faceTexture);
-                readNumbers(scene.buffer, [0, 8], gl.UNSIGNED_SHORT, NUMBERS_PER_FACE * 2);
-                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
+                for (const { buffer, count } of parts) {
+                    readNumbers(buffer, [0, 8], gl.UNSIGNED_SHORT, NUMBERS_PER_FACE * 2);
+                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                }
             };
             const drawThings = (isSeeThrough) => {
                 for (const { buffer, count, texture, size } of scene.things ?? []) {

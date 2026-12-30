@@ -9,9 +9,9 @@
 
     const TITLES = {
         block: later("Place the blocks"), machine: later("Place the machines and the blocks around them"), attached: later("Add redstone and everything that needs a block to hold it"), water: later("Pour the water"), lava: later("Pour the lava"),
-        waterPlant: later("Add what stands in or on the water"), things: later("Put down the minecarts, stands and pictures"), mobs: later("Bring the animals and mobs"), levers: later("Switch on the levers"), torches: later("Add the torches that stay off"), ahead: later("Build the power for the next torches"), close: later("Close it up")
+        waterPlant: later("Add what stands in or on the water"), things: later("Put down the minecarts, stands and pictures"), mobs: later("Bring the animals and mobs"), levers: later("Switch on the levers"), torches: later("Add the torches that stay off"), clock: later("Add the torches of the clock"), ahead: later("Build the power for the next torches"), close: later("Close it up")
     };
-    const titleOf = (step) => (step.watching ? t("Place the observers") : step.waitsFor === "torches" ? step.kind === "machine" ? t("Add the machines next to the dark torches") : t("Add the redstone next to the dark torches") : step.kind === "fill" ? t("Fill the {kinds}", { kinds: App.kindNames(step.containers) }) : t(TITLES[step.kind]));
+    const titleOf = (step) => (step.watching ? t("Place the observers") : step.waitsFor === "torches" ? step.kind === "machine" ? t("Add the machines next to the dark torches") : t("Add the redstone next to the dark torches") : step.kind === "fill" ? t("Fill the {kinds}", { kinds: App.kindNames(step.containers) }) : t(TITLES[step.isClock ? "clock" : step.kind]));
     const isAnywhere = ({ kind, things, isEarly }) => things !== undefined || kind === "levers" && !isEarly;
     // Where a step is. Only what is built ahead and early levers can span more than one layer.
     function placeOf(build, step) {
@@ -341,7 +341,8 @@
         powerText(cell, { number }) {
             const { glowsFrom, pushesFrom } = this.build.plan;
             const power = glowsFrom.get(cell);
-            if (!power?.isKnown || power.from <= number)
+            // Torches and observers don't wait for power.
+            if (!power?.isKnown || power.from <= number || /torch$|^observer$/.test(this.build.structure.blockAt(cell).id))
                 return [];
             return [pushesFrom.has(cell) ? t("pulled in for now, pushes out in step {n}", { n: power.from }) : t("off for now, gets power in step {n}", { n: power.from })];
         }
@@ -492,6 +493,13 @@
         }
 
         torchTips({ cells, waitsFor, isCovered }) {
+            const { structure, plan } = this.build;
+            const isFlashing = (cell) => plan.pulsesFrom.has(cell) && /torch$/.test(structure.blockAt(cell).id);
+            const flashing = cells.filter(isFlashing);
+            if (flashing.length > 0) {
+                const others = cells.filter((cell) => !isFlashing(cell));
+                return [tn(flashing.length, "This torch is part of a clock, so it keeps going on and off.", "{n} torches are part of a clock, so they keep going on and off."), ...(others.length ? this.torchTips({ cells: others, waitsFor, isCovered }) : [])];
+            }
             if (waitsFor === "torches") {
                 return [isCovered ? tn(cells.length, "Later steps cover this spot, so it goes in before the torch next to it. That torch may set it off for a moment.", "Later steps cover these spots, so they go in before the torch next to them. That torch may set them off for a moment.")
                     : tn(cells.length, "The guide left this out until now, so the torches that stay off couldn't set it off. Check that those torches are dark first.", "The guide left these out until now, so the torches that stay off couldn't set them off. Check that those torches are dark first.")];
